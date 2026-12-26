@@ -1,4 +1,4 @@
-# codeql-suppressions
+# suppression-review
 
 Makes sure that nobody merges a comment that suppresses a CodeQL finding without having seen it.
 
@@ -10,7 +10,7 @@ two GitHub actions and one command against that:
 | --- | --- |
 | Action `review` | Opens a review thread on every suppression that a pull request adds, and if wanted on every one it removes, and lists them in one comment. A ruleset that requires resolved conversations then holds the merge |
 | Action `judge` | Uploads CodeQL's results and fails on a finding that nothing suppresses. Also on a suppression that suppresses nothing, on one CodeQL applied but the review cannot see, and on an upload GitHub did not take |
-| Command `codeql-suppressions lint` | Refuses every spelling of a suppression but one, locally and in CI |
+| Command `suppression-review lint` | Refuses every spelling of a suppression but one, locally and in CI |
 
 It reads the suppressions of **Python** and **C#**, the two languages it has a parser for. CodeQL
 results of other languages, GitHub Actions among them, are judged too, but a finding suppressed
@@ -83,7 +83,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: mfrnd/codeql-suppressions/review@<commit> # v0.1.0
+      - uses: mfrnd/suppression-review/review@<commit> # v0.1.0
         # Optional: also a thread for each suppression that the pull request takes away.
         # with:
         #   threads-for-removed: "true"
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mfrnd/codeql-suppressions/judge@<commit> # v0.1.0
+      - uses: mfrnd/suppression-review/judge@<commit> # v0.1.0
         with:
           analysis: ${{ needs.analyze.result }}
 ```
@@ -212,8 +212,8 @@ A merge queue is not supported: `pull_request_target` does not run for one, so t
 ### 4. The lint
 
 ```bash
-uvx codeql-suppressions lint          # the files git tracks in this folder
-uv add --dev codeql-suppressions      # pinned by the project's own lock
+uvx suppression-review lint          # the files git tracks in this folder
+uv add --dev suppression-review      # pinned by the project's own lock
 ```
 
 `--exclude 'vendor/* gen/*'` skips paths, as the input `exclude` of both actions does. `judge` runs
@@ -264,7 +264,7 @@ the version in `uv.lock`, and `astral-sh/setup-uv` checks its checksum: against 
 or for a newer version against the one uv publishes. The review's token may write to pull requests
 and read the repository; it cannot push or merge. How GitHub behaves where its documentation does
 not say is in
-[docs/github-behaviour.md](https://github.com/mfrnd/codeql-suppressions/blob/main/docs/github-behaviour.md).
+[docs/github-behaviour.md](https://github.com/mfrnd/suppression-review/blob/main/docs/github-behaviour.md).
 
 ## Origin
 
@@ -272,4 +272,7 @@ The code comes from the tools of [KeePassGate](https://github.com/mfrnd/KeePassG
 `39de3b953`, of which [grocy-mcp-ng](https://github.com/mfrnd/grocy-mcp-ng) has a copy. It was made
 smaller here so that both can share it. Threads and comments that those tools wrote are recognized.
 
-MIT license, see [LICENSE](https://github.com/mfrnd/codeql-suppressions/blob/main/LICENSE).
+CodeQL is a trademark of GitHub, Inc. This project is not affiliated with GitHub, nor
+endorsed by it.
+
+MIT license, see [LICENSE](https://github.com/mfrnd/suppression-review/blob/main/LICENSE).

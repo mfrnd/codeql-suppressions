@@ -36,7 +36,7 @@ jobs:
       - run: uv run --locked ruff check
       - run: uv run --locked ruff format --check
       - run: uv run --locked mypy
-      - run: uv run --locked codeql-suppressions lint
+      - run: uv run --locked suppression-review lint
       - run: uv run --locked pytest
       # What the actions do before they run Python: wheels only, and the package itself not at all.
       - run: uv sync --locked --no-default-groups --no-install-project --no-build

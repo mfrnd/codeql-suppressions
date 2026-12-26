@@ -9,7 +9,7 @@ uv sync --locked
 uv run --locked ruff check
 uv run --locked ruff format --check
 uv run --locked mypy
-uv run --locked codeql-suppressions lint
+uv run --locked suppression-review lint
 uv run --locked pytest
 ```
 
@@ -40,7 +40,7 @@ tree-sitter grammar is taken by raising its bound in `pyproject.toml` and runnin
 
    ```bash
    git fetch origin
-   git tag -a vX.Y.Z -m "codeql-suppressions X.Y.Z" origin/main
+   git tag -a vX.Y.Z -m "suppression-review X.Y.Z" origin/main
    git push origin vX.Y.Z
    ```
 

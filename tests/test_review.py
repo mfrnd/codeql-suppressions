@@ -11,11 +11,11 @@ import pytest
 from conftest import SUBMODULE, Repository
 from standin import BOT, RATE, Failure, StandIn
 
-from codeql_suppressions import cli, review
-from codeql_suppressions.github import GitHub, RefusedError
-from codeql_suppressions.objects import Objects
-from codeql_suppressions.reader import read
-from codeql_suppressions.review import Note, find
+from suppression_review import cli, review
+from suppression_review.github import GitHub, RefusedError
+from suppression_review.objects import Objects
+from suppression_review.reader import read
+from suppression_review.review import Note, find
 
 ONE = "# codeql[py/x] the reason\nx = 1\n"
 MARK = "<!-- code-scanning: {} -->"

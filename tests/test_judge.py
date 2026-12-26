@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from standin import StandIn
 
-from codeql_suppressions import cli
+from suppression_review import cli
 
 SHA = "c" * 40
 CODE = "# codeql[py/x] the reason\nx = 1\ny = 2\n"

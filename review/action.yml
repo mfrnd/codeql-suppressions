@@ -50,6 +50,6 @@ runs:
         COMMENT_WHEN_EMPTY: ${{ inputs.comment-when-empty }}
         EXCLUDE: ${{ inputs.exclude }}
       run: >-
-        .venv/bin/python -P -m codeql_suppressions review
+        .venv/bin/python -P -m suppression_review review
         --threads "$THREADS" --threads-for-removed "$THREADS_FOR_REMOVED"
         --comment-when-empty "$COMMENT_WHEN_EMPTY" --exclude="$EXCLUDE"
