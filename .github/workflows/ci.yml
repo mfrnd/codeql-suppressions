@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported one.
+        python: ["3.12", "3.15"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The uv that `uv.lock` holds, as in both actions.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: uv.lock
+          require-checksums: "true"
+      - run: uv sync --locked
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+      - run: uv run --locked mypy
+      - run: uv run --locked codeql-suppressions lint
+      - run: uv run --locked pytest
+      # What the actions do before they run Python: wheels only, and the package itself not at all.
+      - run: uv sync --locked --no-default-groups --no-install-project --no-build
+      # With the hatchling that `uv.lock` holds, as in `release.yml`.
+      - run: |
+          uv export --frozen --only-group build --no-emit-project --quiet \
+            --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
+
+  # The one check that the ruleset requires.
+  passed:
+    name: ci passed
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.check.result }}
+        run: test "$RESULT" = success

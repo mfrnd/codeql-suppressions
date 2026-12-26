@@ -1,0 +1,29 @@
+# Weekly, and nothing younger than a week: most broken or malicious releases are withdrawn by then.
+version: 2
+
+updates:
+  # The workflows, and the actions that `judge` and `review` use themselves.
+  - package-ecosystem: github-actions
+    directories: ["/", "/judge", "/review"]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Only `uv.lock`, which both actions install from. The bounds in `pyproject.toml` are changed by
+  # hand, above all those of the grammars.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    versioning-strategy: lockfile-only
+    groups:
+      python:
+        patterns: ["*"]
