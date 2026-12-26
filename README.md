@@ -260,9 +260,10 @@ place where `lint` refuses it, such as after code, the whole file has to read th
 
 Both actions install [tree-sitter](https://tree-sitter.github.io) and its two grammars from this
 repository's `uv.lock`, by hash and from wheels only, and nothing else. The uv that does it is
-checked against the checksum that the pinned `astral-sh/setup-uv` holds. The review's token may write
-to pull requests and read the repository; it cannot push or merge. How GitHub behaves where its
-documentation does not say is in
+the version in `uv.lock`, and `astral-sh/setup-uv` checks its checksum: against the list it holds,
+or for a newer version against the one uv publishes. The review's token may write to pull requests
+and read the repository; it cannot push or merge. How GitHub behaves where its documentation does
+not say is in
 [docs/github-behaviour.md](https://github.com/mfrnd/codeql-suppressions/blob/main/docs/github-behaviour.md).
 
 ## Origin

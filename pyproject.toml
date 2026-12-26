@@ -41,10 +41,8 @@ Changelog = "https://github.com/mfrnd/codeql-suppressions/blob/main/CHANGELOG.md
 dev = ["mypy>=2.5.0", "pytest>=9", "ruff>=0.17.4"]
 # The build backend, by version and hash, which `release.yml` and `ci.yml` pass to `uv build`.
 build = ["hatchling>=1.33"]
-# The uv that every workflow and both actions run: `setup-uv` reads it from `uv.lock`. It is the
-# newest one whose checksum this `setup-uv` holds, which `require-checksums` demands. So it is raised
-# by hand, once a newer `setup-uv` is in.
-ci = ["uv==0.13.12"]
+# The uv that every workflow and both actions run: `setup-uv` reads it from `uv.lock`.
+ci = ["uv>=0.13.14"]
 
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "README.md", "LICENSE", "CHANGELOG.md"]
