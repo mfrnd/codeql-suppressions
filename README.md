@@ -2,6 +2,239 @@
 
 Makes sure that nobody merges a comment that suppresses a CodeQL finding without having seen it.
 
+A comment such as `# codeql[py/weak-hash] not used for security` takes a finding out of CodeQL's
+results. It arrives like any other line of a pull request and is easily missed. This repository has
+two GitHub actions and one command against that:
+
+| Part | What it does |
+| --- | --- |
+| Action `review` | Opens a review thread on every suppression that a pull request adds, and lists them in one comment. A ruleset that requires resolved conversations then holds the merge |
+| Action `judge` | Uploads CodeQL's results and fails on a finding that nothing suppresses. Also on a suppression that suppresses nothing, on one CodeQL applied but the review cannot see, and on an upload GitHub did not take |
+| Command `codeql-suppressions lint` | Refuses every spelling of a suppression but one, locally and in CI |
+
+It reads the suppressions of **Python** and **C#**, the two languages it has a parser for. CodeQL
+results of other languages, GitHub Actions among them, are judged too, but a finding suppressed
+there fails the check. So does one in a Python file without an extension, which CodeQL analyzes
+when it begins with a `#!` line, and which neither `review` nor `lint` reads.
+
+## The one spelling
+
+```python
+# codeql[py/weak-hash] not used for security
+digest = hashlib.md5(data)
+```
+
+A comment of its own directly above the code, with a marker for each rule and then the reason; `//`
+in C#. Everything else is refused, because it often does something else than it seems to: a list in
+one marker or a rule in upper case suppresses nothing, a marker after code mostly nothing, while
+`lgtm`, or a Python `noqa` without codes, can suppress every CodeQL rule. `noqa: E501` is fine.
+
+## Setting it up
+
+Each step names the pinned commit of a release. Dependabot moves such pins.
+
+### 1. The review
+
+Since 2 December 2026, GitHub blocks `pull_request_target` in public repositories unless a policy
+allows it. **Do this first**: under Settings, Actions, Policies, create an active policy that
+targets the workflow `.github/workflows/suppressions.yml` only and whose rule "Restrict events"
+permits `pull_request_target`. Without it the review never runs and its check never reports. The
+policy's insights then list the runs that were blocked.
+
+`.github/workflows/suppressions.yml`:
+
+```yaml
+# Runs from the default branch with a token that may write, for pull requests from forks too.
+# It must never check out, install or run anything from the pull request.
+name: suppressions
+on:
+  pull_request_target:
+    branches: [main]
+    # `edited` for a pull request that is pointed at another branch, which changes what it adds.
+    types: [opened, synchronize, reopened, edited]
+concurrency:
+  group: suppressions-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions: {}
+jobs:
+  review:
+    name: suppressions reviewed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: mfrnd/codeql-suppressions/review@<commit> # v0.1.0
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `comment-when-empty` | `false` | Write the summary comment when there is nothing to report. A comment that exists is always kept up to date |
+| `threads` | `true` | With `false`, only the summary comment is written |
+| `exclude` | empty | Paths to skip, separated by spaces or line breaks, such as `vendor/*`. `*` stands for any text, `/` too, and `?` for one character |
+
+`exclude` is for files that CodeQL does not analyze. **Give `judge` the same value**: only then does
+it fail on a finding that a comment in an excluded path suppresses. With `exclude` in `review`
+alone, such a comment passes unseen.
+
+Output: `threads`, how many threads the run opened.
+
+### 2. The verdict
+
+The analyses keep their results as artifacts named `analyzed-<language>` and upload nothing.
+`.github/workflows/codeql.yml`:
+
+```yaml
+name: codeql
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+          output: analyzed
+          upload: failure-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analyzed-${{ matrix.language }}
+          path: analyzed
+          if-no-files-found: error
+  verdict:
+    name: code scanning passed
+    needs: analyze
+    # Also after a failed analysis: a skipped check would not hold a merge.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mfrnd/codeql-suppressions/judge@<commit> # v0.1.0
+        with:
+          analysis: ${{ needs.analyze.result }}
+```
+
+A compiled language needs its build between `init` and `analyze`, on whatever system it builds on.
+The job name `verdict` is part of the key by which GitHub follows its alerts: another name makes
+new ones.
+
+CodeQL reads suppressions only when its query for them runs. `.github/codeql/codeql-config.yml`:
+
+```yaml
+queries:
+  - uses: security-and-quality
+packs:
+  python: [codeql/python-queries:AlertSuppression.ql]
+  csharp: [codeql/csharp-queries:AlertSuppression.ql]
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `analysis` | required | The result of the job that analyzes. Anything but `success` fails |
+| `fail-on-findings` | `true` | With `false`, findings that nothing suppresses are only shown |
+| `fail-on-unused` | `true` | With `false`, suppressions that suppress nothing are only shown |
+| `exclude` | empty | Paths whose suppressions are neither checked nor known, as for `review` |
+
+Outputs: `findings` and `suppressed`, two numbers.
+
+On a pull request, the suppressed findings are left out of the upload, so that none becomes an
+alert. On a push and on the schedule everything is uploaded, and the alert of each suppressed
+finding is dismissed with the reason from its comment. An alert dismissed this way is opened again
+once the code no longer suppresses it. Alerts that a person dismissed stay as they are.
+
+### 3. The ruleset
+
+For the default branch, require resolved conversations and the checks `code scanning passed` and
+`suppressions reviewed`. The second one can be required only after it has run once.
+
+Also **require branches to be up to date before merging**. The review compares with the commit where
+a branch left its target, so a suppression that the target has removed since would come back with
+the merge, and without a thread.
+
+A merge queue is not supported: `pull_request_target` does not run for one, so the check
+`suppressions reviewed` would never report there.
+
+### 4. The lint
+
+```bash
+uvx codeql-suppressions lint          # the files git tracks in this folder
+uv add --dev codeql-suppressions      # pinned by the project's own lock
+```
+
+`--exclude 'vendor/* gen/*'` skips paths, as the input `exclude` of both actions does. `judge` runs
+the same lint, so CI needs no step of its own for it.
+
+## When a suppression gets a thread
+
+The two versions of each changed file are compared: that of the pull request, and that of the
+commit where its branch left the target. A suppression is the same in both when **its rule, its
+comment and the line of code under it** read the same, apart from indentation. For a comment in a
+place where `lint` refuses it, such as after code, the whole file has to read the same.
+
+- A new suppression gets a thread, and so does one with another reason, another rule or another line
+  of code under it.
+- One that moved within its file, or together with its renamed file, gets none. One that moved to
+  another file gets one.
+- A thread of the review is deleted when its suppression is gone, unless somebody answered in it or
+  resolved it.
+- A removed suppression gets no thread. If its finding is still there, `judge` fails.
+- A file whose suppressions cannot be read gets a thread of its own: one that is not UTF-8, is a
+  symbolic link or a submodule, or does not parse although it holds what looks like a suppression.
+- Only the first line of code under the comment is compared. A change further down in the same
+  statement gets no thread.
+
+## Pull requests from forks
+
+- **They get the same review.** It runs from the default branch, so no pull request can change it.
+- **They can cancel it, but not pass that way.** A workflow in the pull request may use the review's
+  concurrency group. The canceled check then holds the merge. As a check belongs to a commit and not
+  to a pull request, the review fails while two open pull requests have the same head commit.
+- **They cannot run code in it.** Their files are fetched as Git objects and read as text. Nothing
+  is checked out, and no hook, filter, attribute or submodule of theirs has an effect.
+- **The author of a pull request may resolve its threads.** On one from a fork, a resolved thread
+  is no approval. The summary comment lists every suppression, whatever became of its thread.
+- **They can change `code scanning passed`**, as every check that runs on `pull_request`, because
+  its workflow file comes from the pull request. Set "Require approval for all external
+  contributors" under Settings, Actions, and read changes under `.github/` before approving a run.
+
+## What runs
+
+Both actions install [tree-sitter](https://tree-sitter.github.io) and its two grammars from this
+repository's `uv.lock`, by hash and from wheels only, and nothing else. The uv that does it is
+checked against the checksum that the pinned `astral-sh/setup-uv` holds. The review's token may write
+to pull requests and read the repository; it cannot push or merge. How GitHub behaves where its
+documentation does not say is in
+[docs/github-behaviour.md](https://github.com/mfrnd/codeql-suppressions/blob/main/docs/github-behaviour.md).
+
 ## Origin
 
 The code comes from the tools of [KeePassGate](https://github.com/mfrnd/KeePassGate), at commit

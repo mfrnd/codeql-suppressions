@@ -1,0 +1,65 @@
+# How GitHub and CodeQL behave
+
+What the code relies on and no documentation says, or says otherwise. Each entry names where it was
+seen:
+
+- **probe**: measured on 29 to 31 October 2026 in `codeql-suppression-probe`, a public repository
+  made for it, with `github/codeql-action` 4.39.1 and CodeQL 2.27.3. The full record is in
+  KeePassGate's branch `spikes/codeql-suppressions`, in `RESULTS.md`.
+- **KeePassGate**: seen in that repository's own runs or threads.
+- **docs**: GitHub's documentation or public GraphQL schema, read and not tried.
+
+## Reviews and threads
+
+| Behaviour | Seen in | What the code does |
+| --- | --- | --- |
+| A review that arrives with 81 comments or more is refused at once: 403, "secondary rate limit", no `retry-after`, nothing made. The same for a pending review of 112. It lifts within four minutes | probe, KeePassGate | Opens an empty pending review and adds the threads one by one |
+| Threads added to a pending review one second apart are taken; 92 in a row were | probe | `GAP` in `github.py`, for every write |
+| GitHub takes 0.25 to 0.33 seconds for each comment. After about ten seconds it answers 502, and finishes the review all the same | probe | After a 5xx, waits and reads what became of it before it tries again |
+| Submitting a pending review of 113 threads was answered 502, and done | probe | The same |
+| A user has one pending review on a pull request | probe | Deletes one that a stopped run left |
+| A check belongs to a commit, so two pull requests with the same head commit share it. A newer push leaves the check of the old commit as it is | docs | Fails for both, and for a commit that is no longer the head |
+| `addPullRequestReviewThread` answers a line outside the diff with no thread **and no error** | probe | Takes an answer without a thread as a refusal |
+| A thread goes only on lines that GitHub's own diff shows: changed ones and three around them. A range that leaves its hunk is refused with 422 | probe | Shows two lines above the comment and three below, which is always inside |
+| A rename that changes nothing takes no thread on any line. A file of 25,000 new lines answers 422, "diff is too large"; one of 5,000 takes its threads, although the list of files has no diff for it | probe | Falls back to a thread on the whole file |
+| A comment on the whole file is a thread, which a merge waits for like any other | probe | |
+| The token of the review may delete a thread it opened. It may **not** resolve one: `FORBIDDEN` with status 200, unless it holds `contents: write` | probe | Deletes threads whose suppression is gone |
+| A push that changes the lines of a thread leaves it unresolved, and its `line` becomes null | probe, docs | Compares marks, and reads `original_line` |
+| Comment ids no longer fit into 32 bits, so GraphQL's `databaseId` cannot hold them. `fullDatabaseId` can, as a string | KeePassGate, docs | Reads `fullDatabaseId` |
+| The list of a pull request's files ends at 3,000 | docs | Compares the two trees; the list only gives the old names of renamed files |
+
+Not measured: opening a pending review with no comment through GraphQL. The schema allows it.
+
+## Code scanning
+
+| Behaviour | Seen in | What the code does |
+| --- | --- | --- |
+| CodeQL marks a suppressed finding in its results, and code scanning makes an alert of it all the same | probe | `prepare` leaves it out for a pull request; `verdict` dismisses the alert elsewhere |
+| What a pull request uploads is cut to the lines it changed. A finding whose suppression was removed does not show there | probe | Judges CodeQL's own files |
+| An upload can end in an error although the step that made it passed | probe | Reads the state of the upload and the error of each analysis |
+| A dismissed alert stays dismissed when its finding is no longer suppressed, or is gone | probe | Opens it again; GitHub then closes it if it is fixed |
+| An edit to the flagged line or one after it makes a new alert. One above it does not | probe | Dismisses again on every run |
+| A dismissal comment of more than 280 characters is refused with 422 | probe | Cuts it |
+
+## Which comments CodeQL takes for a suppression
+
+`tests/vectors.json` holds 58 cases with CodeQL's own answers, written by `tests/make_vectors.py`,
+and the tests hold the reader to them. The ones that surprise:
+
+- **A list in one marker suppresses nothing**: `codeql[a, b]`. Two markers in one comment suppress
+  both rules.
+- **The rule's case counts, that of the keyword does not.** Spaces inside the brackets are trimmed.
+- **`codeql[...]` covers the next line**, and only when no statement or expression stands before it
+  on its own line. After `else:`, `finally:` or a `/* */` it does cover it. The reader takes every
+  one after other text for ignored, and `lint` refuses them all.
+- **Of two such comments above each other, only the lower one covers code.**
+- **Only ASCII letters count as letters.** A `codeql[...]` right after an e with an accent
+  suppresses, and a space beyond ASCII before the bracket makes it no marker.
+- **`lgtm[...]` covers its own line, and the next one too when it stands alone.** A bare `lgtm`
+  covers every rule there, at the start of a comment or after a `;`.
+- **A Python `noqa` without codes suppresses every rule on its line.** `noqa: E501` does not.
+- **A `/* */` over several lines suppresses nothing.** One on a single line does, and so does `///`.
+- **A `.pyw` file is analyzed as Python**, and so is one without an extension whose `#!` line names
+  Python.
+
+All of it: CodeQL 2.27.7 run locally, and most of it in the probe too.
