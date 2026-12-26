@@ -6,6 +6,7 @@ seen:
 - **probe**: measured on 29 to 31 October 2026 in `codeql-suppression-probe`, a public repository
   made for it, with `github/codeql-action` 4.39.1 and CodeQL 2.27.3. The full record is in
   KeePassGate's branch `spikes/codeql-suppressions`, in `RESULTS.md`.
+- **trial**: measured on 26 December 2026 in the same repository, with both actions of this one.
 - **KeePassGate**: seen in that repository's own runs or threads.
 - **docs**: GitHub's documentation or public GraphQL schema, read and not tried.
 
@@ -17,26 +18,31 @@ seen:
 | Threads added to a pending review one second apart are taken; 92 in a row were | probe | `GAP` in `github.py`, for every write |
 | GitHub takes 0.25 to 0.33 seconds for each comment. After about ten seconds it answers 502, and finishes the review all the same | probe | After a 5xx, waits and reads what became of it before it tries again |
 | Submitting a pending review of 113 threads was answered 502, and done | probe | The same |
-| A user has one pending review on a pull request | probe | Deletes one that a stopped run left |
+| A pending review can be opened with no comment through GraphQL | trial | Opens it so |
+| A user has one pending review on a pull request | probe, trial | Deletes one that a stopped run left. In the trial, a run canceled on the way to 110 threads was repeated, and each was there once |
 | A check belongs to a commit, so two pull requests with the same head commit share it. A newer push leaves the check of the old commit as it is | docs | Fails for both, and for a commit that is no longer the head |
+| Without a policy that allows it, a run on `pull_request_target` ends as `startup_failure`, and the pull request shows nothing of it | trial | The README has the policy |
+| A workflow that a fork's pull request adds shares the concurrency groups of the others, and can cancel the review. Its check then ends as canceled | trial | A canceled check holds the merge |
+| When GitHub deletes the branch of a merged pull request, it points the ones based on it at the target of that one, and `edited` is sent. Deleting the branch through the API closes them instead | trial | The workflow in the README listens to `edited` |
 | `addPullRequestReviewThread` answers a line outside the diff with no thread **and no error** | probe | Takes an answer without a thread as a refusal |
-| A thread goes only on lines that GitHub's own diff shows: changed ones and three around them. A range that leaves its hunk is refused with 422 | probe | Shows two lines above the comment and three below, which is always inside |
+| A thread goes only on lines that GitHub's own diff shows: changed ones and three around them, also in a file marked `linguist-generated` or `-diff`. A range that leaves its hunk is refused with 422 | probe, trial | Shows two lines above the comment and three below, which is always inside |
 | A rename that changes nothing takes no thread on any line. A file of 25,000 new lines answers 422, "diff is too large"; one of 5,000 takes its threads, although the list of files has no diff for it | probe | Falls back to a thread on the whole file |
-| A thread on the old side of the diff is taken like one on the new side, also in a deleted file, and in a renamed one under its new name | probe, KeePassGate | Puts the thread of a removed suppression there |
+| A thread on the old side of the diff is taken like one on the new side, also in a deleted file, and in a renamed one under its new name | probe, trial, KeePassGate | Puts the thread of a removed suppression there |
 | A comment on the whole file is a thread, which a merge waits for like any other | probe | |
 | The token of the review may delete a thread it opened. It may **not** resolve one: `FORBIDDEN` with status 200, unless it holds `contents: write` | probe | Deletes threads whose suppression is gone |
 | A push that changes the lines of a thread leaves it unresolved, and its `line` becomes null | probe, docs | Compares marks, and reads `original_line` |
 | Comment ids no longer fit into 32 bits, so GraphQL's `databaseId` cannot hold them. `fullDatabaseId` can, as a string | KeePassGate, docs | Reads `fullDatabaseId` |
 | The list of a pull request's files ends at 3,000 | docs | Compares the two trees; the list only gives the old names of renamed files |
 
-Not measured: opening a pending review with no comment through GraphQL, which the schema allows, and
-a comment on the whole of a deleted file.
+Not measured: a comment on the whole of a deleted file.
 
 ## Code scanning
 
 | Behaviour | Seen in | What the code does |
 | --- | --- | --- |
 | CodeQL marks a suppressed finding in its results, and code scanning makes an alert of it all the same | probe | `prepare` leaves it out for a pull request; `verdict` dismisses the alert elsewhere |
+| One upload of a folder takes the results of several languages, each under its own category | trial | Uploads once |
+| The upload, and reading what became of it, work with the token of a pull request from a fork | trial | Does the same for every pull request |
 | What a pull request uploads is cut to the lines it changed. A finding whose suppression was removed does not show there | probe | Judges CodeQL's own files |
 | An upload can end in an error although the step that made it passed | probe | Reads the state of the upload and the error of each analysis |
 | A dismissed alert stays dismissed when its finding is no longer suppressed, or is gone | probe | Opens it again; GitHub then closes it if it is fixed |

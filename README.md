@@ -38,8 +38,26 @@ Each step names the pinned commit of a release. Dependabot moves such pins.
 Since 2 December 2026, GitHub blocks `pull_request_target` in public repositories unless a policy
 allows it. **Do this first**: under Settings, Actions, Policies, create an active policy that
 targets the workflow `.github/workflows/suppressions.yml` only and whose rule "Restrict events"
-permits `pull_request_target`. Without it the review never runs and its check never reports. The
-policy's insights then list the runs that were blocked.
+permits `pull_request_target`. Without it every run ends as `startup_failure`, under Actions only:
+the pull request shows nothing. An administrator can also create it with the GitHub CLI:
+
+```bash
+gh api repos/<owner>/<repository>/actions/policies --input - <<'EOF'
+{
+  "name": "Allow the review of suppressions",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {"include": [".github/workflows/suppressions.yml"], "exclude": []}
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": {"allowed_events": ["pull_request_target"]}
+    }
+  ]
+}
+EOF
+```
 
 `.github/workflows/suppressions.yml`:
 
@@ -180,9 +198,13 @@ once the code no longer suppresses it. Alerts that a person dismissed stay as th
 For the default branch, require resolved conversations and the checks `code scanning passed` and
 `suppressions reviewed`. The second one can be required only after it has run once.
 
-Also **require branches to be up to date before merging**. The review compares with the commit where
-a branch left its target, so a suppression that the target has removed since would come back with
-the merge, and without a thread.
+Requiring branches to be up to date before merging is recommended. The review compares with the
+commit where a branch left its target. So a branch that is behind can bring back a suppression that
+the target has removed since, without a thread: one that moved the suppression within its file, or
+one that holds the commits of the removal and puts the suppression back. In a stack of pull
+requests, where each points at the branch of the one before, the second case gets its thread: GitHub
+points the next one at the default branch when it deletes that branch after the merge, and the
+review runs then.
 
 A merge queue is not supported: `pull_request_target` does not run for one, so the check
 `suppressions reviewed` would never report there.
