@@ -32,10 +32,6 @@ The CI runs the same on the oldest and the newest supported Python. No test reac
 `tests/make_vectors.py` writes it anew; its first lines say how. A new minor version of a
 tree-sitter grammar is taken by raising its bound in `pyproject.toml` and running the tests.
 
-uv is pinned to a version whose checksum the pinned `setup-uv` holds, and the CI fails with any
-other. After an update of `setup-uv`, raise it in `pyproject.toml` and run
-`uvx uv@<version> lock`.
-
 ## Releases
 
 1. A pull request sets the version, with `uv run --only-group ci uv version --bump minor`, and turns
