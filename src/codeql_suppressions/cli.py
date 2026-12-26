@@ -84,6 +84,7 @@ def _review(arguments: argparse.Namespace) -> bool:
         os.environ["GITHUB_TOKEN"],
         event,
         threads=arguments.threads,
+        threads_for_removed=arguments.threads_for_removed,
         comment_when_empty=arguments.comment_when_empty,
         exclude=arguments.exclude,
     )
@@ -125,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         "review", parents=[exclude], help="for the action `review`: open the threads"
     )
     reviewing.add_argument("--threads", type=_switch, required=True)
+    reviewing.add_argument("--threads-for-removed", type=_switch, required=True)
     reviewing.add_argument("--comment-when-empty", type=_switch, required=True)
     reviewing.set_defaults(run=_review)
 

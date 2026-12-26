@@ -32,12 +32,13 @@ def _find(
     renamed: dict[str, str] | None = None,
     links: tuple[str, ...] = (),
     exclude: tuple[str, ...] = (),
+    removed: bool = False,
 ) -> list[tuple[str, int, str]]:
     repository.commit("refs/heads/base", base)
     repository.commit("refs/heads/head", head, links)
     objects = Objects(tmp_path / "objects", f"{repository.server}/o/r.git")
     commits = objects.fetch("refs/heads/base"), objects.fetch("refs/heads/head")
-    notes = find(objects, *commits, renamed or {}, exclude)
+    notes = find(objects, *commits, renamed or {}, exclude, removed)
     return sorted((n.path, n.line, n.key.split(":")[0]) for n in notes)
 
 
@@ -72,6 +73,76 @@ def test_a_suppression_is_new_when_its_text_or_the_code_under_it_is(
     after = {f"{name}.py": case[1] for name, case in cases.items()}
     expected = [(f"{name}.py", n, "added") for name, case in cases.items() for n in case[2]]
     assert _find(repository, tmp_path, before, after) == sorted(expected)
+
+
+def test_a_suppression_is_removed_when_no_other_takes_its_place(
+    repository: Repository, tmp_path: Path
+) -> None:
+    other = "# codeql[py/x] something else\ny = 2\n"
+    two = "# codeql[py/x] codeql[py/y] two\nx = 3\n"
+    cases = {
+        "taken away": (ONE, "x = 1\n", [1]),
+        "with its line": ("y = 2\n" + ONE, "y = 2\n", [2]),
+        "another in its place": (ONE, other, [1]),
+        "one rule of two": (two, two.replace(" codeql[py/y]", ""), [1]),
+        "every rule": ("x = 1  # noqa\n", "x = 1\n", [1]),
+        "another reason": (ONE, ONE.replace("the reason", "another reason"), []),
+        "other code": (ONE, ONE.replace("x = 1", "x = 2"), []),
+        "moved": (ONE, "y = 2\n" * 9 + ONE, []),
+        "one of two twins": (ONE + "y = 2\n" * 9 + ONE, "x = 1\n" + "y = 2\n" * 9 + ONE, [1]),
+        "one of two with one reason": (ONE + ONE.replace("1", "2"), ONE + "x = 2\n", [3]),
+        "two for one, the line first": (
+            ONE + ONE.replace("the reason", "another reason").replace("1", "2"),
+            ONE.replace("1", "2"),
+            [1],
+        ),
+        "it suppressed nothing": ("x = 1  # codeql[py/x] after code\n", "x = 1\n", []),
+        "unreadable now": (ONE, "x = (\n# codeql[py/x] the reason\n", []),
+        "a submodule now": (ONE, SUBMODULE, []),
+    }
+    before, after, expected = {}, {}, []
+    for index, (name, (old, new, lines)) in enumerate(cases.items()):
+        # Each has rules of its own, as one that shows up in another file has moved there.
+        before[f"{name}.py"] = old.replace("py/", f"py/{index}-")
+        after[f"{name}.py"] = new.replace("py/", f"py/{index}-")
+        expected += [(f"{name}.py", line, "removed") for line in lines]
+    found = _find(repository, tmp_path, before, after, removed=True)
+    assert [f for f in found if f[2] == "removed"] == sorted(expected)
+    assert ("a submodule now.py", 1, "unread") in found
+    assert not [f for f in _find(repository, tmp_path, before, after) if f[2] == "removed"]
+
+
+def test_a_file_that_goes_takes_its_suppressions_away_and_one_that_moves_does_not(
+    repository: Repository, tmp_path: Path
+) -> None:
+    def one(name: str) -> str:
+        return ONE.replace("the reason", name).replace("x = 1", f"x = {name!r}")
+
+    names = ("deleted", "renamed", "moved", "text", "from", "python")
+    base = {f"{name}.py": one(name) for name in names}
+    head = {"new.py": one("renamed"), "into.py": one("moved"), "text.txt": one("text")}
+    base |= {"skipped/a.py": one("skipped"), "into.py": "", "changed.py": one("changed")}
+    head |= {"renamed and changed.py": "x = 1\n", "from.py": "", "c.cs": "class C {}\n"}
+    # Of two that were equal, one moved.
+    base |= {"twin.py": one("twin"), "other twin.py": one("twin")}
+    head |= {"their.py": one("twin")}
+    base |= {"module.py": SUBMODULE}
+    renamed = {
+        "new.py": "renamed.py",
+        "text.txt": "text.py",
+        "c.cs": "python.py",
+        "renamed and changed.py": "changed.py",
+    }
+    found = _find(repository, tmp_path, base, head, renamed, exclude=("skipped/*",), removed=True)
+    assert [path for path, _, kind in found if kind == "added"] == ["into.py", "their.py"]
+    assert [path for path, _, kind in found if kind == "removed"] == [
+        "deleted.py",
+        "from.py",
+        "python.py",
+        "renamed and changed.py",
+        "text.py",
+        "twin.py",
+    ]
 
 
 def test_a_renamed_file_keeps_its_suppressions_and_a_copied_one_does_not(
@@ -228,10 +299,15 @@ class Pull:
         self._event.write_text(json.dumps(event), encoding="utf-8")
 
     def review(
-        self, threads: str = "true", empty: str = "false", exclude: str = ""
+        self,
+        threads: str = "true",
+        empty: str = "false",
+        exclude: str = "",
+        removed: str = "false",
     ) -> tuple[int, str]:
         self._output.write_text("")
-        options = ["--threads", threads, "--comment-when-empty", empty, "--exclude", exclude]
+        options = ["--threads", threads, "--threads-for-removed", removed]
+        options += ["--comment-when-empty", empty, "--exclude", exclude]
         code = cli.main(["review", *options])
         return code, self._output.read_text()
 
@@ -405,6 +481,53 @@ def test_the_old_name_of_a_renamed_file_comes_from_github(pull: Pull, state: Sta
     state.files = [renamed]
     pull.push({"new.py": ONE})
     assert pull.review() == (0, "threads=0\n")
+
+
+def test_a_removed_suppression_gets_a_thread_on_the_old_side_when_asked_for(
+    pull: Pull, state: StandIn
+) -> None:
+    old = "y = 0\n" * 5 + ONE + "y = 2\n" * 5
+    state.base = state.merge_base = pull.repository.commit("refs/heads/main", {"a.py": old})
+    pull.push({"a.py": "y = 0\n" * 5 + "x = 1\n" + "y = 2\n" * 5})
+    assert pull.review() == (0, "threads=0\n") and state.writes() == []
+    assert pull.review(removed="true") == (0, "threads=1\n")
+    (thread,) = state.visible()
+    assert (thread["side"], thread["start_line"], thread["line"]) == ("LEFT", 4, 9)
+    assert "No longer suppresses" in thread["body"] and "it has to be fixed" in thread["body"]
+    (comment,) = state.comments
+    assert "adds: 0" in comment["body"] and "removes: 1" in comment["body"]
+    assert pull.review(removed="true") == (0, "threads=0\n")
+    # Put back, and it is no removal any more.
+    pull.push({"a.py": old})
+    assert pull.review(removed="true") == (0, "threads=0\n") and not state.visible()
+    assert "adds: 0" in comment["body"] and "removes" not in comment["body"]
+
+
+def test_without_threads_the_comment_still_lists_what_is_removed(
+    pull: Pull, state: StandIn
+) -> None:
+    state.base = state.merge_base = pull.repository.commit("refs/heads/main", {"a.py": ONE})
+    pull.push({"b.py": ONE.replace("py/x", "py/z")})
+    assert pull.review(threads="false", removed="true") == (0, "threads=0\n")
+    text = state.comments[0]["body"]
+    order = [text.index(part) for part in ("adds: 1", "py/z", "removes: 1", "a.py")]
+    assert order == sorted(order) and not state.visible()
+
+
+def test_a_removal_without_a_place_for_its_thread_warns_and_passes(
+    pull: Pull, state: StandIn, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state.base = state.merge_base = pull.repository.commit("refs/heads/main", {"a.py": ONE})
+    pull.push({"b.py": "x = 1\n"})
+    state.shown = {"a.py": set()}
+    assert pull.review(removed="true") == (0, "threads=1\n")
+    assert "At line 1 of the old version" in state.visible()[0]["body"]
+    state.threads, state.takes_files = [], False
+    assert pull.review(removed="true") == (0, "threads=0\n")
+    assert "`a.py:1` **no thread**" in state.comments[0]["body"]
+    assert "::warning file=a.py,line=1::" in capsys.readouterr().out
+    pull.push({"a.py": ONE.replace("py/x", "py/z")})
+    assert pull.review(removed="true") == (1, "threads=0\n")
 
 
 def test_a_mark_that_somebody_else_wrote_counts_for_nothing(pull: Pull, state: StandIn) -> None:

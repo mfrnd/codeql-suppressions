@@ -11,6 +11,9 @@ inputs:
   threads:
     description: Open a thread for each suppression; with false, write the summary comment only
     default: "true"
+  threads-for-removed:
+    description: Open a thread also for each suppression that is taken away, and list those too
+    default: "false"
   exclude:
     description: Paths to skip, separated by spaces or line breaks; `*` stands for any text
     default: ""
@@ -44,8 +47,10 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         PYTHONPATH: src
         THREADS: ${{ inputs.threads }}
+        THREADS_FOR_REMOVED: ${{ inputs.threads-for-removed }}
         COMMENT_WHEN_EMPTY: ${{ inputs.comment-when-empty }}
         EXCLUDE: ${{ inputs.exclude }}
       run: >-
         .venv/bin/python -P -m codeql_suppressions review
-        --threads "$THREADS" --comment-when-empty "$COMMENT_WHEN_EMPTY" --exclude="$EXCLUDE"
+        --threads "$THREADS" --threads-for-removed "$THREADS_FOR_REMOVED"
+        --comment-when-empty "$COMMENT_WHEN_EMPTY" --exclude="$EXCLUDE"

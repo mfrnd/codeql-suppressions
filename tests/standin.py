@@ -204,6 +204,7 @@ class StandIn:
             wanted["body"],
             path=wanted["path"],
             line=last,
+            side=wanted.get("side"),
             start_line=first,
             subject_type=wanted["subject"].lower(),
             review=int(wanted["review"][1:]),

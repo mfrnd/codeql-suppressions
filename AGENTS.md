@@ -15,7 +15,7 @@ Together they make sure that nobody merges a comment suppressing a CodeQL findin
 | `judge/action.yml`, `review/action.yml` | The steps; each calls the package beside it |
 | `src/codeql_suppressions/reader.py` | Finds suppressions in Python and C# with tree-sitter, and refuses the wrong spellings |
 | `src/codeql_suppressions/objects.py` | Fetches a commit and reads it as Git objects, with nothing checked out |
-| `src/codeql_suppressions/review.py` | What a pull request adds, its threads and its summary comment |
+| `src/codeql_suppressions/review.py` | What a pull request adds and removes, its threads and its summary comment |
 | `src/codeql_suppressions/judge.py` | What is uploaded, the verdict, the dismissed alerts |
 | `src/codeql_suppressions/github.py` | The API: gaps between writes, waiting, reading back |
 | `src/codeql_suppressions/text.py` | Makes text of a pull request harmless in Markdown and in the log |
@@ -29,8 +29,9 @@ Together they make sure that nobody merges a comment suppressing a CodeQL findin
 - **Text from a pull request goes through `text.py`** before it is shown. No `${{ }}` in a `run:`
   of an action: a value goes through `env`.
 - **Nothing passes silently.** What cannot be read, uploaded or posted gets a thread or fails.
-- **The marks stay as they are**: `<!-- code-scanning: added:<path>:<rule>:<hash> -->`, and what the
-  hash is made of. Another form would open every thread anew. `tests/marks.json` holds real ones.
+- **The marks stay as they are**: `<!-- code-scanning: added:<path>:<rule>:<hash> -->`, or
+  `removed:`, and what the hash is made of. Another form would open every thread anew.
+  `tests/marks.json` holds real ones.
 - **A mark counts only from `github-actions[bot]`.**
 - **All runtime dependencies are the parser and its grammars.** Each more is code beside the token.
 - **What GitHub does is measured, not assumed.** A new fact goes into `docs/github-behaviour.md`

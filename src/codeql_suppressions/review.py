@@ -6,6 +6,9 @@ the same, wherever in the file it stands. So one that only moved within its file
 no thread, and one with another reason, rule or line of code under it does. One that moved to
 another file is new there.
 
+When asked to, it does the same for every suppression that a pull request takes away and puts none
+in its place: not the same one elsewhere, nor one for the same line or with the same comment.
+
 A thread is known by a mark at the end of its text, which holds the file, the rule and a hash of the
 comment and the code. A later run opens only the threads that are missing, and deletes its own ones
 whose suppression is gone.
@@ -23,6 +26,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
+from operator import attrgetter
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +41,7 @@ _MARK = re.compile(r"<!-- code-scanning: (.+) -->\s*\Z")
 _SUMMARY = "summary"
 _SUMMARY_LIMIT = 60_000  # GitHub takes 65,536 characters in a comment.
 _REGULAR = ("100644", "100755")
+_REMOVED = "If its finding is still there, it has to be fixed now, or the check on it fails."
 
 _REVIEW = """
 mutation($pull: ID!, $commit: GitObjectID!) {
@@ -76,7 +81,8 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
 class Note:
     """What needs a thread: a suppression, or a file whose suppressions cannot be read.
 
-    `first` and `last` are the lines the thread shows, None for the whole file.
+    `first` and `last` are the lines the thread shows, None for the whole file. They and `line` are
+    those of the old version where the suppression is `removed`.
     """
 
     path: str
@@ -86,6 +92,7 @@ class Note:
     reason: str
     first: int | None = None
     last: int | None = None
+    removed: bool = False
 
 
 def _safe(text: str) -> str:
@@ -101,11 +108,11 @@ def _bytes(text: str) -> bytes:
     return text.encode("utf-8", "surrogateescape")
 
 
-def key_of(suppression: Suppression) -> str:
+def key_of(suppression: Suppression, kind: str = "added") -> str:
     """Give what the mark of a suppression's thread holds."""
     text = f"{suppression.comment}\n{suppression.target}"
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-    return f"added:{_safe(suppression.path)}:{_safe(suppression.rule)}:{digest}"
+    return f"{kind}:{_safe(suppression.path)}:{_safe(suppression.rule)}:{digest}"
 
 
 def added(
@@ -133,10 +140,36 @@ def added(
     return sorted(new, key=lambda s: s.line)
 
 
+def taken_away(gone: list[Suppression], new: list[Suppression]) -> list[Suppression]:
+    """Give those of `gone` that none of `new` replaces. Each of `new` replaces only one.
+
+    The same one replaces it in any file, and in its own file one of the same rule for the same line
+    or with the same comment. One that CodeQL ignored is no loss.
+    """
+    left, spare = [s for s in gone if s.covers], list(new)
+    for alike in (
+        attrgetter("rule", "target", "comment"),
+        attrgetter("path", "rule", "target"),
+        attrgetter("path", "rule", "comment"),
+    ):
+        for old in list(left):
+            if instead := next((s for s in spare if alike(s) == alike(old)), None):
+                left.remove(old)
+                spare.remove(instead)
+    return left
+
+
 def find(
-    objects: Objects, base: str, head: str, renamed: dict[str, str], exclude: Sequence[str] = ()
+    objects: Objects,
+    base: str,
+    head: str,
+    renamed: dict[str, str],
+    exclude: Sequence[str] = (),
+    with_removed: bool = False,
 ) -> list[Note]:
     """Give a note for each suppression that the commit `head` has and `base` does not.
+
+    `with_removed` adds one for each that `base` has and `head` has nothing for.
 
     What changed is told by the two trees, which have no limit; GitHub's list of files, which ends
     at 3,000, is needed only for the old name of each `renamed` file.
@@ -149,6 +182,7 @@ def find(
     # The name of each file, and its blob now and before, empty where there is none to compare.
     changed: list[tuple[str, str, str]] = []
     notes = []
+    compared = set()
     for path, (mode, blob) in new.items():
         if (mode, blob) == old.get(path) or not reviewed(path):
             continue
@@ -161,8 +195,16 @@ def find(
         mode, before = old.get(name, ("", ""))
         known = mode in _REGULAR and language_of(name) == language_of(path) and reviewed(name)
         changed.append((path, blob, before if known else ""))
+        if known:
+            compared.add(name)
+    if with_removed:
+        for path, (mode, blob) in old.items():
+            if path not in new and path not in compared and mode in _REGULAR and reviewed(path):
+                changed.append((path, "", blob))
     blobs = (b for _, now, was in changed for b in (now, was) if b)
     contents = {"": b"", **objects.read(blobs)}
+    all_new: list[Suppression] = []
+    gone: list[Suppression] = []
     for path, now, was in changed:
         try:
             head_has, _ = read(path, contents[now])
@@ -175,7 +217,11 @@ def find(
             base_has = []
         new_ones = added(base_has, head_has, partial(objects.changed_lines, was, now))
         notes += [_note(s, contents[now]) for s in new_ones]
-    return notes
+        all_new += new_ones
+        if with_removed:
+            gone += added(head_has, base_has, partial(objects.changed_lines, now, was))
+    olds = {path: contents[was] for path, _, was in changed}
+    return notes + [_note(s, olds[s.path], removed=True) for s in taken_away(gone, all_new)]
 
 
 def _unreadable(path: str, blob: str, why: str) -> Note:
@@ -183,9 +229,10 @@ def _unreadable(path: str, blob: str, why: str) -> Note:
     return Note(path, 1, f"unread:{_safe(path)}:{blob[:12]}", title, why)
 
 
-def _note(suppression: Suppression, file: bytes) -> Note:
+def _note(suppression: Suppression, file: bytes, removed: bool = False) -> Note:
     rule = suppression.rule
-    title = "**Suppresses every rule**" if rule == "*" else f"**Suppresses {code(rule)}**"
+    what = "No longer suppresses" if removed else "Suppresses"
+    title = f"**{what} {'every rule' if rule == '*' else code(rule)}**"
     if RULE.fullmatch(rule):
         page = f"{language_of(suppression.path)}/{rule.replace('/', '-')}"
         title += f" ([about the rule](https://codeql.github.com/codeql-query-help/{page}/))"
@@ -197,11 +244,12 @@ def _note(suppression: Suppression, file: bytes) -> Note:
     return Note(
         suppression.path,
         suppression.line,
-        key_of(suppression),
+        key_of(suppression, "removed" if removed else "added"),
         title,
         suppression.reason,
         first,
         last,
+        removed,
     )
 
 
@@ -269,16 +317,19 @@ def open_threads(github: GitHub, pull: dict[str, Any], commit: str, notes: list[
 
     def add(note: Note, on_lines: bool) -> bool:
         nonlocal opened
-        where = f"\n\nAt line {note.line}, on which GitHub takes no thread."
+        side, old, after = "RIGHT", "", ""
+        if note.removed:
+            side, old, after = "LEFT", " of the old version", f"\n\n{_REMOVED}"
+        where = f"\n\nAt line {note.line}{old}, on which GitHub takes no thread."
         body = (
             f"{note.title}: {code(note.reason)}{'' if on_lines or note.first is None else where}"
-            f"\n\nResolve this thread to accept it.\n\n<!-- code-scanning: {note.key} -->"
+            f"{after}\n\nResolve this thread to accept it.\n\n<!-- code-scanning: {note.key} -->"
         )
         thread: dict[str, Any] = {"review": node, "path": note.path, "body": body}
         if on_lines:
-            thread |= {"subject": "LINE", "line": note.last, "side": "RIGHT"}
+            thread |= {"subject": "LINE", "line": note.last, "side": side}
             if note.first != note.last:
-                thread |= {"startLine": note.first, "startSide": "RIGHT"}
+                thread |= {"startLine": note.first, "startSide": side}
         else:
             thread["subject"] = "FILE"
         try:
@@ -341,22 +392,29 @@ def _resolved(github: GitHub, number: int) -> set[int]:
 
 
 def summary(notes: list[Note], nowhere: list[Note]) -> str:
-    """Write the comment that lists what the pull request suppresses."""
-    parts = [f"### CodeQL suppressions that this pull request adds: {len(notes)}\n"]
+    """Write the comment that lists what the pull request suppresses, and what no longer."""
+    new, removed = [n for n in notes if not n.removed], [n for n in notes if n.removed]
+    parts = [f"### CodeQL suppressions that this pull request adds: {len(new)}\n"]
     if nowhere:
-        parts.append(f"**GitHub took no thread for {len(nowhere)} of them, marked below.**\n")
-    if notes:
-        parts += ["| Where | What | Reason |", "| --- | --- | --- |"]
+        parts.append(
+            f"**GitHub took no thread for {len(nowhere)} of those below, marked there.**\n"
+        )
     size = 0
-    for index, note in enumerate(notes):
-        missing = " **no thread**" if note in nowhere else ""
-        where = code(f"{note.path}:{note.line}")
-        row = f"| {where}{missing} | {note.title} | {code(note.reason)} |"
-        size += len(row) + 1
-        if size > _SUMMARY_LIMIT:
-            parts.append(f"\nAnd {len(notes) - index} more, for which this comment has no room.")
-            break
-        parts.append(row)
+    for group in (new, removed):
+        if group is removed and removed:
+            parts.append(f"\n### CodeQL suppressions that it removes: {len(removed)}\n")
+        if group:
+            parts += ["| Where | What | Reason |", "| --- | --- | --- |"]
+        for index, note in enumerate(group):
+            missing = " **no thread**" if note in nowhere else ""
+            where = code(f"{note.path}:{note.line}")
+            row = f"| {where}{missing} | {note.title} | {code(note.reason)} |"
+            size += len(row) + 1
+            if size > _SUMMARY_LIMIT:
+                left = len(group) - index
+                parts.append(f"\nAnd {left} more, for which this comment has no room.")
+                break
+            parts.append(row)
     return "\n".join([*parts, "", f"<!-- code-scanning: {_SUMMARY} -->"])
 
 
@@ -380,6 +438,7 @@ def review(
     event: dict[str, Any],
     *,
     threads: bool,
+    threads_for_removed: bool,
     comment_when_empty: bool,
     exclude: Sequence[str],
 ) -> tuple[bool, int]:
@@ -408,7 +467,7 @@ def review(
                 return False, 0
         compared = github.request("GET", f"/compare/{pull['base']['sha']}...{head}?per_page=1")
         base = objects.fetch(compared["merge_base_commit"]["sha"])
-        notes = find(objects, base, head, renamed, exclude)
+        notes = find(objects, base, head, renamed, exclude, threads_for_removed)
 
     missing: list[Note] = []
     nowhere: list[Note] = []
@@ -426,7 +485,10 @@ def review(
         log(f"{deleted} threads deleted, since their suppressions are gone.")
     write_summary(github, number, summary(notes, nowhere), bool(notes) or comment_when_empty)
     opened = len(missing) - len(nowhere)
-    log(f"{len(notes)} suppressions added by the pull request, {opened} threads opened now.")
+    removed = sum(n.removed for n in notes)
+    log(f"{len(notes) - removed} suppressions added, {removed} removed, {opened} threads opened.")
     for note in nowhere:
-        annotate("error", "GitHub took no thread for this suppression.", note.path, note.line)
-    return not nowhere, opened
+        # A removal hides nothing, so it does not hold the merge. Its line is not in the new file.
+        kind, line = ("warning", 1) if note.removed else ("error", note.line)
+        annotate(kind, "GitHub took no thread for this suppression.", note.path, line)
+    return all(n.removed for n in nowhere), opened

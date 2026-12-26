@@ -8,7 +8,7 @@ two GitHub actions and one command against that:
 
 | Part | What it does |
 | --- | --- |
-| Action `review` | Opens a review thread on every suppression that a pull request adds, and lists them in one comment. A ruleset that requires resolved conversations then holds the merge |
+| Action `review` | Opens a review thread on every suppression that a pull request adds, and if wanted on every one it removes, and lists them in one comment. A ruleset that requires resolved conversations then holds the merge |
 | Action `judge` | Uploads CodeQL's results and fails on a finding that nothing suppresses. Also on a suppression that suppresses nothing, on one CodeQL applied but the review cannot see, and on an upload GitHub did not take |
 | Command `codeql-suppressions lint` | Refuses every spelling of a suppression but one, locally and in CI |
 
@@ -66,12 +66,16 @@ jobs:
       pull-requests: write
     steps:
       - uses: mfrnd/codeql-suppressions/review@<commit> # v0.1.0
+        # Optional: also a thread for each suppression that the pull request takes away.
+        # with:
+        #   threads-for-removed: "true"
 ```
 
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `comment-when-empty` | `false` | Write the summary comment when there is nothing to report. A comment that exists is always kept up to date |
 | `threads` | `true` | With `false`, only the summary comment is written |
+| `threads-for-removed` | `false` | With `true`, a suppression that is taken away gets a thread too, on the old side of the diff, and the comment lists it apart from the added ones. With `threads` on `false` the comment lists it and no thread is opened |
 | `exclude` | empty | Paths to skip, separated by spaces or line breaks, such as `vendor/*`. `*` stands for any text, `/` too, and `?` for one character |
 
 `exclude` is for files that CodeQL does not analyze. **Give `judge` the same value**: only then does
@@ -206,7 +210,11 @@ place where `lint` refuses it, such as after code, the whole file has to read th
   another file gets one.
 - A thread of the review is deleted when its suppression is gone, unless somebody answered in it or
   resolved it.
-- A removed suppression gets no thread. If its finding is still there, `judge` fails.
+- A removed suppression gets a thread only with `threads-for-removed`. Whether or not it does,
+  `judge` fails if its finding is still there. One counts as removed when nothing takes its place:
+  the same one in any file, or one of the same rule in its file for the same line or with the same
+  comment. Each added suppression takes the place of one only. A removal that GitHub takes no thread
+  for is marked in the comment and does not fail the check.
 - A file whose suppressions cannot be read gets a thread of its own: one that is not UTF-8, is a
   symbolic link or a submodule, or does not parse although it holds what looks like a suppression.
 - Only the first line of code under the comment is compared. A change further down in the same

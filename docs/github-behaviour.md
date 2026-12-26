@@ -22,13 +22,15 @@ seen:
 | `addPullRequestReviewThread` answers a line outside the diff with no thread **and no error** | probe | Takes an answer without a thread as a refusal |
 | A thread goes only on lines that GitHub's own diff shows: changed ones and three around them. A range that leaves its hunk is refused with 422 | probe | Shows two lines above the comment and three below, which is always inside |
 | A rename that changes nothing takes no thread on any line. A file of 25,000 new lines answers 422, "diff is too large"; one of 5,000 takes its threads, although the list of files has no diff for it | probe | Falls back to a thread on the whole file |
+| A thread on the old side of the diff is taken like one on the new side, also in a deleted file, and in a renamed one under its new name | probe, KeePassGate | Puts the thread of a removed suppression there |
 | A comment on the whole file is a thread, which a merge waits for like any other | probe | |
 | The token of the review may delete a thread it opened. It may **not** resolve one: `FORBIDDEN` with status 200, unless it holds `contents: write` | probe | Deletes threads whose suppression is gone |
 | A push that changes the lines of a thread leaves it unresolved, and its `line` becomes null | probe, docs | Compares marks, and reads `original_line` |
 | Comment ids no longer fit into 32 bits, so GraphQL's `databaseId` cannot hold them. `fullDatabaseId` can, as a string | KeePassGate, docs | Reads `fullDatabaseId` |
 | The list of a pull request's files ends at 3,000 | docs | Compares the two trees; the list only gives the old names of renamed files |
 
-Not measured: opening a pending review with no comment through GraphQL. The schema allows it.
+Not measured: opening a pending review with no comment through GraphQL, which the schema allows, and
+a comment on the whole of a deleted file.
 
 ## Code scanning
 
