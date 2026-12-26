@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 
-from . import judge, reader
+from . import judge, reader, review
 from .github import GitHub, RefusedError
 from .text import annotate, log
 
@@ -72,6 +73,24 @@ def _verdict(arguments: argparse.Namespace) -> bool:
     return passed
 
 
+def _review(arguments: argparse.Namespace) -> bool:
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    if "pull_request" not in event:
+        annotate("error", "The review runs for a pull request only.")
+        return False
+    told, opened = review.review(
+        _github(),
+        os.environ["GITHUB_SERVER_URL"],
+        os.environ["GITHUB_TOKEN"],
+        event,
+        threads=arguments.threads,
+        comment_when_empty=arguments.comment_when_empty,
+        exclude=arguments.exclude,
+    )
+    _output("threads", opened)
+    return told
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one subcommand, and give 1 when what it checks does not pass."""
     parser = argparse.ArgumentParser(prog="codeql-suppressions", description=__doc__)
@@ -101,6 +120,13 @@ def main(argv: list[str] | None = None) -> int:
     verdict.add_argument("--fail-on-findings", type=_switch, required=True)
     verdict.add_argument("--fail-on-unused", type=_switch, required=True)
     verdict.set_defaults(run=_verdict)
+
+    reviewing = commands.add_parser(
+        "review", parents=[exclude], help="for the action `review`: open the threads"
+    )
+    reviewing.add_argument("--threads", type=_switch, required=True)
+    reviewing.add_argument("--comment-when-empty", type=_switch, required=True)
+    reviewing.set_defaults(run=_review)
 
     arguments = parser.parse_args(argv)
     try:

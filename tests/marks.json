@@ -1,0 +1,32 @@
+[
+  [
+    "src/KeePassGate/Ui/NativeMethods.cs",
+    "// codeql[cs/call-to-unmanaged-code] the one call to it, for every caller in the plugin\nreturn User32.IsWindowEnabled(window);\n",
+    "<!-- code-scanning: added:src/KeePassGate/Ui/NativeMethods.cs:cs/call-to-unmanaged-code:1a357c6b8be0 -->"
+  ],
+  [
+    "src/KeePassGate/Ui/NativeMethods.cs",
+    "// codeql[cs/unmanaged-code] a modal loop disables the window, which `Control.Enabled` never reads\ninternal static extern bool IsWindowEnabled(IntPtr window);\n",
+    "<!-- code-scanning: added:src/KeePassGate/Ui/NativeMethods.cs:cs/unmanaged-code:87017cf6aeea -->"
+  ],
+  [
+    "src/pykeepassgate/model.py",
+    "# codeql[py/equals-hash-mismatch] `@dataclass` makes its `__eq__`, over the grants `__hash__` reads\nclass Access:\n",
+    "<!-- code-scanning: added:src/pykeepassgate/model.py:py/equals-hash-mismatch:aa414b71cd17 -->"
+  ],
+  [
+    "tests/KeePassGate.Host.Tests/NodeTagsTests.cs",
+    "// codeql[cs/local-not-disposed] `KdbxFile` disposes the stream it is handed, as KeePass 2.61.1 does\nvar file = new MemoryStream();\n",
+    "<!-- code-scanning: added:tests/KeePassGate.Host.Tests/NodeTagsTests.cs:cs/local-not-disposed:7308ebfca01c -->"
+  ],
+  [
+    "tests/pykeepassgate/test_client.py",
+    "# codeql[py/unnecessary-lambda] the wrapper is the case: `waiting_later` is refused\non_wait=lambda error, delay: waiting_later(error, delay),\n",
+    "<!-- code-scanning: added:tests/pykeepassgate/test_client.py:py/unnecessary-lambda:cc8dfbad286f -->"
+  ],
+  [
+    "src/pykeepassgate/transport.py",
+    "# codeql[py/unnecessary-delete] a refusal handed back keeps this frame in its traceback\ndel refusal\n",
+    "<!-- code-scanning: added:src/pykeepassgate/transport.py:py/unnecessary-delete:ad58971a25e0 -->"
+  ]
+]

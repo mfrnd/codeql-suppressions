@@ -1,0 +1,51 @@
+name: Review of CodeQL suppressions
+description: Opens a review thread on every CodeQL suppression that a pull request adds
+
+# Made to run on `pull_request_target`, with a token that may write to pull requests. It reads the
+# files of the pull request as data, and must never check out, install or run anything from it.
+
+inputs:
+  comment-when-empty:
+    description: Write the summary comment also when the pull request adds no suppression
+    default: "false"
+  threads:
+    description: Open a thread for each suppression; with false, write the summary comment only
+    default: "true"
+  exclude:
+    description: Paths to skip, separated by spaces or line breaks; `*` stands for any text
+    default: ""
+
+outputs:
+  threads:
+    description: How many threads this run opened
+    value: ${{ steps.review.outputs.threads }}
+
+runs:
+  using: composite
+  steps:
+    # No cache: a run for a pull request could fill it with something else.
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: ${{ github.action_path }}/../uv.lock
+        require-checksums: "true"
+        enable-cache: "false"
+        ignore-empty-workdir: "true"
+
+    # The parser and its grammars, by the hashes in `uv.lock`. Nothing is built, so no code of a
+    # package runs here.
+    - shell: bash
+      working-directory: ${{ github.action_path }}/..
+      run: uv sync --locked --no-default-groups --no-install-project --no-build
+
+    - id: review
+      shell: bash
+      working-directory: ${{ github.action_path }}/..
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        PYTHONPATH: src
+        THREADS: ${{ inputs.threads }}
+        COMMENT_WHEN_EMPTY: ${{ inputs.comment-when-empty }}
+        EXCLUDE: ${{ inputs.exclude }}
+      run: >-
+        .venv/bin/python -P -m codeql_suppressions review
+        --threads "$THREADS" --comment-when-empty "$COMMENT_WHEN_EMPTY" --exclude="$EXCLUDE"

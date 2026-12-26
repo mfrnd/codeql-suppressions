@@ -7,6 +7,8 @@ begins with 0, a minor version may change inputs or behaviour.
 
 ### Added
 
+- The action `review`: a thread on every CodeQL suppression that a pull request adds, and a comment
+  that lists them. It works on pull requests from forks.
 - The action `judge`: uploads the results of CodeQL, and fails on a finding that nothing suppresses,
   on a suppression that suppresses nothing, on one that was not recognized, on a failed analysis and
   on an upload that GitHub did not take. On the default branch it dismisses the alerts of suppressed
