@@ -1,4 +1,4 @@
-"""The command `codeql-suppressions`. Its actions run every subcommand but `lint`."""
+"""The command `suppression-review`. Its actions run every subcommand but `lint`."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def _review(arguments: argparse.Namespace) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     """Run one subcommand, and give 1 when what it checks does not pass."""
-    parser = argparse.ArgumentParser(prog="codeql-suppressions", description=__doc__)
+    parser = argparse.ArgumentParser(prog="suppression-review", description=__doc__)
     commands = parser.add_subparsers(required=True, metavar="command")
     exclude = argparse.ArgumentParser(add_help=False)
     exclude.add_argument(

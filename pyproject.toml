@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "codeql-suppressions"
+name = "suppression-review"
 # The one place the version is set; `uv version` changes it and `uv.lock` together.
 version = "0.1.0"
 description = "Makes sure nobody merges a comment that suppresses a CodeQL finding unseen"
@@ -30,11 +30,11 @@ dependencies = [
 ]
 
 [project.scripts]
-codeql-suppressions = "codeql_suppressions.cli:main"
+suppression-review = "suppression_review.cli:main"
 
 [project.urls]
-Repository = "https://github.com/mfrnd/codeql-suppressions"
-Changelog = "https://github.com/mfrnd/codeql-suppressions/blob/main/CHANGELOG.md"
+Repository = "https://github.com/mfrnd/suppression-review"
+Changelog = "https://github.com/mfrnd/suppression-review/blob/main/CHANGELOG.md"
 
 # Locked in `uv.lock`, so that Dependabot moves them. The actions install none of them.
 [dependency-groups]

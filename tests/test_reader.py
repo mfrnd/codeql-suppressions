@@ -10,8 +10,8 @@ from typing import Any
 import make_vectors
 import pytest
 
-from codeql_suppressions.cli import main
-from codeql_suppressions.reader import Suppression, UnreadableError, read, scan
+from suppression_review.cli import main
+from suppression_review.reader import Suppression, UnreadableError, read, scan
 
 CASES = json.loads(Path(__file__).with_name("vectors.json").read_text(encoding="utf-8"))["cases"]
 

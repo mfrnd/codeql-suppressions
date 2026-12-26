@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from standin import StandIn, serve
 
-from codeql_suppressions.github import GitHub
+from suppression_review.github import GitHub
 
 # As the text of a file, makes it a submodule.
 SUBMODULE = "1" * 40
@@ -74,5 +74,5 @@ def github(state: StandIn) -> GitHub:
 def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The waits that would have been made; a test makes none."""
     made: list[float] = []
-    monkeypatch.setattr("codeql_suppressions.github.time.sleep", made.append)
+    monkeypatch.setattr("suppression_review.github.time.sleep", made.append)
     return made

@@ -6,19 +6,19 @@ they apply to agents too.
 
 ## What this is
 
-Two composite GitHub actions, `judge` and `review`, and the command `codeql-suppressions lint`.
+Two composite GitHub actions, `judge` and `review`, and the command `suppression-review lint`.
 Together they make sure that nobody merges a comment suppressing a CodeQL finding unseen.
 [README.md](./README.md) says what each does.
 
 | File | What it holds |
 | --- | --- |
 | `judge/action.yml`, `review/action.yml` | The steps; each calls the package beside it |
-| `src/codeql_suppressions/reader.py` | Finds suppressions in Python and C# with tree-sitter, and refuses the wrong spellings |
-| `src/codeql_suppressions/objects.py` | Fetches a commit and reads it as Git objects, with nothing checked out |
-| `src/codeql_suppressions/review.py` | What a pull request adds and removes, its threads and its summary comment |
-| `src/codeql_suppressions/judge.py` | What is uploaded, the verdict, the dismissed alerts |
-| `src/codeql_suppressions/github.py` | The API: gaps between writes, waiting, reading back |
-| `src/codeql_suppressions/text.py` | Makes text of a pull request harmless in Markdown and in the log |
+| `src/suppression_review/reader.py` | Finds suppressions in Python and C# with tree-sitter, and refuses the wrong spellings |
+| `src/suppression_review/objects.py` | Fetches a commit and reads it as Git objects, with nothing checked out |
+| `src/suppression_review/review.py` | What a pull request adds and removes, its threads and its summary comment |
+| `src/suppression_review/judge.py` | What is uploaded, the verdict, the dismissed alerts |
+| `src/suppression_review/github.py` | The API: gaps between writes, waiting, reading back |
+| `src/suppression_review/text.py` | Makes text of a pull request harmless in Markdown and in the log |
 | `tests/standin.py` | A server that behaves as GitHub's API does, with its limits |
 | `docs/github-behaviour.md` | What was measured, and where |
 
