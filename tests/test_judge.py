@@ -1,0 +1,264 @@
+"""The verdict on what CodeQL wrote, what is uploaded of it, and the alerts kept dismissed."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from standin import StandIn
+
+from codeql_suppressions import cli
+
+SHA = "c" * 40
+CODE = "# codeql[py/x] the reason\nx = 1\ny = 2\n"
+
+
+def _result(
+    line: int, suppressed: bool = False, rule: str = "py/x", path: str = "a.py"
+) -> dict[str, Any]:
+    where = {"artifactLocation": {"uri": path}, "region": {"startLine": line}}
+    return {
+        "ruleId": rule,
+        "message": {"text": "a finding\n::error::x"},
+        "locations": [{"physicalLocation": where}],
+        "suppressions": [{"kind": "inSource"}] if suppressed else [],
+    }
+
+
+def _alert(number: int, line: int, state: str, comment: str | None = None, **more: Any) -> Any:
+    latest = {
+        "category": "/language:python",
+        "commit_sha": SHA,
+        "location": {"path": "a.py", "start_line": line},
+    }
+    return {
+        "number": number,
+        "state": state,
+        "rule": {"id": "py/x"},
+        "dismissed_comment": comment,
+        "most_recent_instance": {**latest, **more},
+    }
+
+
+class Judge:
+    """The action `judge` over one Python file and one SARIF file."""
+
+    def __init__(self, folder: Path, state: StandIn, patch: pytest.MonkeyPatch) -> None:
+        self.root, self.analyzed = folder / "code", folder / "analyzed"
+        self.upload, self.output, self.summary = folder / "up", folder / "out", folder / "sum"
+        self.root.mkdir()
+        self.patch = patch
+        for name, value in {
+            "GITHUB_API_URL": state.api,
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_TOKEN": "secret-token",
+            "GITHUB_OUTPUT": str(self.output),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_SHA": SHA,
+            "GITHUB_EVENT_NAME": "pull_request",
+        }.items():
+            patch.setenv(name, value)
+
+    def write(self, code: str, *results: dict[str, Any], language: str = "python") -> None:
+        (self.root / "a.py").write_text(code, encoding="utf-8", newline="\n")
+        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "a.py"], cwd=self.root, check=True)
+        rules = [{"id": "py/x", "properties": {"security-severity": "7.5"}}]
+        run = {
+            "automationDetails": {"id": f"/language:{language}/"},
+            "tool": {"driver": {"rules": []}, "extensions": [{"rules": rules}]},
+            "results": list(results),
+        }
+        file = self.analyzed / f"analyzed-{language}" / f"{language}.sarif"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"runs": [run]}), encoding="utf-8")
+
+    def prepare(self) -> int:
+        options = ["--analyzed", str(self.analyzed), "--upload", str(self.upload)]
+        return cli.main(["prepare", *options])
+
+    def verdict(
+        self, findings: str = "true", unused: str = "true", sarif: str = "id", exclude: str = ""
+    ) -> int:
+        self.output.write_text("")
+        options = ["--analyzed", str(self.analyzed), "--root", str(self.root)]
+        options += ["--fail-on-findings", findings, "--fail-on-unused", unused]
+        return cli.main(["verdict", *options, "--sarif-id", sarif, "--exclude", exclude])
+
+
+@pytest.fixture
+def judge(tmp_path: Path, state: StandIn, monkeypatch: pytest.MonkeyPatch) -> Judge:
+    return Judge(tmp_path, state, monkeypatch)
+
+
+def test_the_check_passes_when_every_finding_is_suppressed_by_a_comment(judge: Judge) -> None:
+    judge.write(CODE, _result(2, suppressed=True))
+    assert judge.verdict() == 0
+    assert judge.output.read_text() == "suppressed=1\nfindings=0\n"
+    assert "| `py/x` | 7.5 | 1 |" in judge.summary.read_text()
+
+
+@pytest.mark.parametrize(
+    ("code", "results", "says", "options"),
+    [
+        (CODE, [_result(2, True), _result(3)], "a.py,line=3::py/x: a finding%0A", "findings"),
+        (CODE, [], "a.py,line=1::This suppresses nothing", "unused"),
+        (CODE, [_result(3)], "a.py,line=1::This suppresses nothing", ""),
+        (CODE.replace("py/x", "py/y"), [_result(2, True)], "that nobody was shown", ""),
+        ("x = 1  # noqa\n", [_result(1, True)], "`noqa` without codes", ""),
+        ("x = (  # noqa\n", [_result(1, True)], "cannot be read", ""),
+    ],
+    ids=["finding", "unused", "elsewhere", "not recognized", "refused spelling", "unreadable"],
+)
+def test_the_check_fails_and_shows_the_line(
+    judge: Judge,
+    capsys: pytest.CaptureFixture[str],
+    code: str,
+    results: list[dict[str, Any]],
+    says: str,
+    options: str,
+) -> None:
+    judge.write(code, *results)
+    assert judge.verdict() == 1
+    assert says in capsys.readouterr().out
+    # Only these two can be told to pass.
+    assert judge.verdict("false" if options == "findings" else "true") == (options != "findings")
+    assert judge.verdict(unused="false") == (options != "unused")
+
+
+def test_a_finding_suppressed_in_an_excluded_path_fails_the_check(
+    judge: Judge, capsys: pytest.CaptureFixture[str]
+) -> None:
+    judge.write("x = 1  # noqa\n")
+    assert judge.verdict() == 1
+    assert judge.verdict(exclude="gen/* a.p?") == 0
+    judge.write(CODE, _result(2, suppressed=True))
+    assert judge.verdict() == 0
+    capsys.readouterr()
+    assert judge.verdict(exclude="a.*") == 1
+    assert "a.py,line=2::CodeQL suppresses" in capsys.readouterr().out
+
+
+def test_a_marker_for_every_rule_accounts_for_the_finding_on_its_line(
+    judge: Judge, capsys: pytest.CaptureFixture[str]
+) -> None:
+    judge.write("x = 1  # noqa\n", _result(1, suppressed=True))
+    judge.verdict()
+    printed = capsys.readouterr().out
+    assert "without codes" in printed
+    assert "nobody was shown" not in printed and "suppresses nothing" not in printed
+
+
+def test_a_marker_after_other_text_is_not_said_to_suppress_nothing(
+    judge: Judge, capsys: pytest.CaptureFixture[str]
+) -> None:
+    judge.write("if a:\n    b()\nelse:  # codeql[py/x] r\n    x = 1\n", _result(4, suppressed=True))
+    assert judge.verdict() == 1
+    printed = capsys.readouterr().out
+    assert "a.py,line=3::after code" in printed and "suppresses nothing" not in printed
+
+
+def test_a_name_and_a_message_stay_inside_their_places(
+    judge: Judge, capsys: pytest.CaptureFixture[str]
+) -> None:
+    judge.write(CODE, _result(3, path="a%20b,c%3A100%25.py"))
+    judge.verdict()
+    assert "::error file=a b%2Cc%3A100%25.py,line=3::py/x: a finding%0A" in capsys.readouterr().out
+    assert "`a b,c:100%.py:3`" in judge.summary.read_text(encoding="utf-8")
+
+
+def test_a_suppression_in_a_language_that_was_not_analyzed_is_not_unused(judge: Judge) -> None:
+    judge.write(CODE, language="actions")
+    assert judge.verdict() == 0
+
+
+@pytest.mark.parametrize(
+    ("sarif", "analyses", "status"),
+    [
+        ("", [{"error": ""}], "complete"),
+        ("id", [{"error": ""}], "failed"),
+        ("id", [{"error": ""}], "pending"),
+        ("id", [{"error": ""}, {"error": "Unknown Error"}], "complete"),
+        ("id", [], "complete"),
+    ],
+)
+def test_an_upload_that_did_not_land_fails_the_check(
+    judge: Judge, state: StandIn, sarif: str, analyses: list[dict[str, Any]], status: str
+) -> None:
+    judge.write(CODE, _result(2, suppressed=True))
+    state.sarif, state.analyses = {"processing_status": status, "errors": ["x"]}, analyses
+    assert judge.verdict(sarif=sarif) == 1
+
+
+def test_a_pull_request_uploads_what_nothing_suppresses_and_main_everything(judge: Judge) -> None:
+    judge.write(CODE, _result(2, suppressed=True), _result(3))
+    assert judge.prepare() == 0
+    written = judge.upload / "python.sarif"
+    (run,) = json.loads(written.read_text())["runs"]
+    assert [
+        r["locations"][0]["physicalLocation"]["region"]["startLine"] for r in run["results"]
+    ] == [3]
+    assert run["automationDetails"]["id"] == "/language:python/"
+
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    judge.upload = judge.upload / "main"
+    assert judge.prepare() == 0
+    (file,) = judge.analyzed.rglob("*.sarif")
+    assert (judge.upload / "python.sarif").read_bytes() == file.read_bytes()
+
+
+def test_an_analysis_that_wrote_nothing_or_one_name_twice_is_refused(judge: Judge) -> None:
+    judge.analyzed.mkdir()
+    with pytest.raises(SystemExit, match="No SARIF"):
+        judge.prepare()
+    judge.write(CODE)
+    (judge.analyzed / "python.sarif").write_text("{}")
+    with pytest.raises(SystemExit, match="same name"):
+        judge.prepare()
+
+
+def test_the_dismissed_alerts_are_what_the_code_suppresses(judge: Judge, state: StandIn) -> None:
+    ours = "Suppressed in code: x"
+    state.alerts = [
+        _alert(1, 2, "open"),
+        _alert(2, 3, "open"),
+        _alert(3, 2, "open", commit_sha="old"),
+        _alert(4, 2, "open", category="/language:other"),
+        _alert(5, 2, "dismissed", ours),
+        _alert(6, 3, "dismissed", ours),
+        _alert(7, 2, "dismissed", ours, commit_sha="old"),
+        _alert(8, 3, "dismissed", "a person's reason"),
+        _alert(9, 3, "dismissed", ours, category="/language:other"),
+    ]
+    judge.write(CODE.replace("the reason", "why " * 99), _result(2, True), _result(3))
+    judge.verdict()
+    assert state.writes() == []
+
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    judge.verdict()
+    states = {a["number"]: a["state"] for a in state.alerts}
+    assert [n for n, s in states.items() if s == "open"] == [2, 3, 4, 6, 7]
+    assert len(state.writes()) == 3
+    assert state.alerts[0]["dismissed_reason"] == "won't fix"
+    comment = state.alerts[0]["dismissed_comment"]
+    assert comment.startswith("Suppressed in code: why why") and len(comment) == 280
+
+
+def test_an_alert_whose_suppression_nobody_was_shown_stays_open(
+    judge: Judge, state: StandIn
+) -> None:
+    state.alerts = [_alert(1, 2, "open")]
+    judge.write(CODE, _result(2, suppressed=True))
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict(exclude="a.py") == 1
+    assert state.writes() == []
+
+
+def test_a_switch_that_is_neither_true_nor_false_is_refused(judge: Judge) -> None:
+    judge.write(CODE, _result(2))
+    with pytest.raises(SystemExit):
+        judge.verdict(findings="False")

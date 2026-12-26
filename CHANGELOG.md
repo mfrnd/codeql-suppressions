@@ -7,4 +7,8 @@ begins with 0, a minor version may change inputs or behaviour.
 
 ### Added
 
+- The action `judge`: uploads the results of CodeQL, and fails on a finding that nothing suppresses,
+  on a suppression that suppresses nothing, on one that was not recognized, on a failed analysis and
+  on an upload that GitHub did not take. On the default branch it dismisses the alerts of suppressed
+  findings with the reason from the code.
 - The command `codeql-suppressions lint`: refuses every spelling of a suppression but one.
