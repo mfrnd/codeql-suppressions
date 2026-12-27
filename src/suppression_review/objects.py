@@ -39,7 +39,8 @@ class Objects:
     def fetch(self, source: str) -> str:
         """Fetch one commit, named by a ref or its id, without its history, and give its id."""
         options = ("--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules")
-        self._git("fetch", *options, self._url, source)
+        # Maintenance goes on in the background, and would write while the folder is deleted.
+        self._git("fetch", "--no-auto-maintenance", *options, self._url, source)
         return self._git("rev-parse", "FETCH_HEAD").decode().strip()
 
     def files(self, commit: str) -> dict[str, tuple[str, str]]:

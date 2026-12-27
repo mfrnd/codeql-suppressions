@@ -83,7 +83,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: mfrnd/suppression-review/review@<commit> # v0.1.0
+      - uses: mfrnd/suppression-review/review@<commit> # v0.1.1
         # Optional: also a thread for each suppression that the pull request takes away.
         # with:
         #   threads-for-removed: "true"
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mfrnd/suppression-review/judge@<commit> # v0.1.0
+      - uses: mfrnd/suppression-review/judge@<commit> # v0.1.1
         with:
           analysis: ${{ needs.analyze.result }}
 ```

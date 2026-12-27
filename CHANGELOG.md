@@ -3,6 +3,14 @@
 The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version
 begins with 0, a minor version may change inputs or behaviour.
 
+## [0.1.1] - 2026-12-27
+
+### Fixed
+
+- The review no longer fails now and then with `Directory not empty` when it deletes its temporary
+  folder. `git fetch` left maintenance running in the background, which with Git 2.56 can still be
+  repacking in that folder. The review now fetches without it.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

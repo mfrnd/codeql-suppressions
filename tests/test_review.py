@@ -657,6 +657,23 @@ def test_git_does_not_obey_the_environment(
     assert not (tmp_path / "elsewhere").exists()
 
 
+def test_git_starts_no_maintenance_that_could_outlive_it(
+    repository: Repository, tmp_path: Path
+) -> None:
+    commit = repository.commit("refs/heads/main", {"a.py": ONE, "b.py": "x = 1\n"})
+    objects = Objects(tmp_path / "objects", f"{repository.server}/o/r.git")
+    trace = tmp_path / "trace"
+    objects._environment["GIT_TRACE2_EVENT"] = str(trace)
+    blobs = [blob for _, blob in objects.files(objects.fetch(commit)).values()]
+    objects.read(blobs)
+    objects.changed_lines(*blobs)
+    # Git writes down each program before it starts it, and so do the programs it starts.
+    events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    started = [event["argv"] for event in events if event["event"] == "child_start"]
+    assert started  # The other side of the fetch at least, or the trace says nothing.
+    assert not [argv for argv in started if {"maintenance", "gc"} & set(argv)]
+
+
 def test_the_token_reaches_git_in_no_command_line(tmp_path: Path) -> None:
     objects = Objects(tmp_path / "objects", "https://example.com/o/r.git", "secret-token")
     environment = objects._environment
