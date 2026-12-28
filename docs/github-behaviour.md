@@ -47,9 +47,9 @@ Not measured: a comment on the whole of a deleted file.
 | On a pull request, CodeQL's action has most data-flow queries report only what starts or ends on an added or changed line, and writes `diff-informed` into the property `incrementalMode` of the results. `CODEQL_ACTION_DIFF_INFORMED_QUERIES: false` for `init` switches it off | source of 4.39.7; the mark in runs of grocy-mcp-ng, none with the variable in one of KeePassGate | Refuses results with that property |
 | The property says `overlay` when the action analyzed only changed files on top of an older database. The queries may then miss a flow between files that did not change. By itself, the action does so on a pull request only together with the above; `CODEQL_OVERLAY_DATABASE_MODE` can force it | source of 4.39.7 and of CodeQL's data-flow library, not tried | The same |
 | An upload can end in an error although the step that made it passed | probe | Reads the state of the upload and the error of each analysis |
-| A dismissed alert stays dismissed when its finding is no longer suppressed, or is gone | probe | Opens it again; GitHub then closes it if it is fixed |
+| A dismissed alert stays dismissed when its finding is no longer suppressed, or is gone | probe | Opens it again; GitHub then closes it if it is fixed, at once, so that it reads `fixed` and never `open` |
 | An edit to the flagged line or one after it makes a new alert. One above it does not | probe | Dismisses again on every run |
-| To dismiss an alert that is dismissed is refused with 400, "Alert is already dismissed." | KeePassGate | Opens it first, to give it another reason |
+| To dismiss an alert that is dismissed is refused with 400, "Alert is already dismissed." | KeePassGate | Opens it first, to give it another reason, and reads the alert before a second try |
 | A dismissal comment of more than 280 characters is refused with 422 | probe | Cuts it |
 
 ## Which comments CodeQL takes for a suppression

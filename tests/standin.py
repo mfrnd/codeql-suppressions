@@ -148,11 +148,15 @@ class StandIn:
                 return 200, found
             case "GET", "/code-scanning/alerts":
                 return 200, self.alerts
+            case "GET", path if path.startswith("/code-scanning/alerts/"):
+                return 200, next(a for a in self.alerts if a["number"] == int(last))
             case "PATCH", path if path.startswith("/code-scanning/alerts/"):
                 alert = next(a for a in self.alerts if a["number"] == int(last))
                 if alert["state"] == body["state"] == "dismissed":
                     return 400, {"message": "Alert is already dismissed."}
                 alert.update(body)
+                if body["state"] == "open" and alert.get("fixed_at"):
+                    alert["state"] = "fixed"
                 return 200, alert
             case "GET", "/code-scanning/analyses":
                 return 200, self.analyses

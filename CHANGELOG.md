@@ -24,6 +24,8 @@ begins with 0, a minor version may change inputs or behaviour.
   suppression below would be missed.
 - A reason that is reworded in the code reaches its alert in the Security tab, which kept the old
   one.
+- `judge` no longer fails when GitHub dismisses an alert but answers with an error. It sent the
+  change again, which GitHub refuses, and now reads the alert first.
 
 ## [0.1.1] - 2026-12-27
 

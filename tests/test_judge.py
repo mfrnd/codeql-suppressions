@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from standin import StandIn
+from standin import Failure, StandIn
 
 from suppression_review import cli
 
@@ -272,6 +272,30 @@ def test_a_reason_reworded_in_the_code_reaches_its_alert(judge: Judge, state: St
     assert state.alerts[0]["state"] == "dismissed"
     assert state.alerts[0]["dismissed_comment"] == "Suppressed in code: the reason"
     assert len(state.writes()) == 2
+
+
+@pytest.mark.parametrize("lands", [True, False])
+def test_a_change_to_an_alert_that_got_no_clear_answer_is_made_once(
+    judge: Judge, state: StandIn, lands: bool
+) -> None:
+    state.alerts = [_alert(1, 2, "dismissed", "Suppressed in code: as it was")]
+    state.failures = [Failure("PATCH /code-scanning/alerts/1", 502, lands=lands) for _ in range(2)]
+    judge.write(CODE, _result(2, suppressed=True))
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict() == 0
+    assert state.alerts[0]["dismissed_comment"] == "Suppressed in code: the reason"
+    # It is opened and then dismissed. Only what did not land is sent again, here two times.
+    assert len(state.writes()) == (2 if lands else 4)
+
+
+def test_an_alert_that_is_fixed_once_opened_is_opened_once(judge: Judge, state: StandIn) -> None:
+    gone = _alert(1, 2, "dismissed", "Suppressed in code: x")
+    state.alerts = [{**gone, "fixed_at": "2026-12-26T02:49:24Z"}]
+    state.failures = [Failure("PATCH /code-scanning/alerts/1", 502, lands=True)]
+    judge.write("x = 1\n")
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict() == 0
+    assert state.alerts[0]["state"] == "fixed" and len(state.writes()) == 1
 
 
 def test_an_alert_whose_suppression_nobody_was_shown_stays_open(
