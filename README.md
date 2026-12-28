@@ -83,7 +83,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: mfrnd/suppression-review/review@<commit> # v0.1.1
+      - uses: mfrnd/suppression-review/review@<commit> # v0.2.0
         # Optional: also a thread for each suppression that the pull request takes away.
         # with:
         #   threads-for-removed: "true"
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mfrnd/suppression-review/judge@<commit> # v0.1.1
+      - uses: mfrnd/suppression-review/judge@<commit> # v0.2.0
         with:
           analysis: ${{ needs.analyze.result }}
 ```
@@ -256,12 +256,13 @@ place where `lint` refuses it, such as after code, the whole file has to read th
 
 ## C# that cannot be read
 
-The grammar does not know all of C#. `lint` and both actions refuse a file with one of these if it
-may hold a suppression, so that none goes unseen:
+The grammar does not know all of C#. `lint` and both actions refuse a file that they cannot read if
+it may hold a suppression, so that none goes unseen. Known causes:
 
 - An `#if` around less than a whole declaration or statement, such as an enum member, a `case`, an
   argument or a modifier. Move the `#if` around the whole of it.
 - `$""`, for which `""` does the same, and `allows ref struct`.
+- A variable named `with`. Give it another name.
 - Text that the grammar may read on over the end of its line: a directive that ends in `/` or `\`,
   as `#region src/` does, or has a `/*`, and a string or comment that a branch of an `#if` leaves
   open.
@@ -293,7 +294,7 @@ not say is in
 ## Origin
 
 The code comes from the tools of [KeePassGate](https://github.com/mfrnd/KeePassGate), at commit
-`39de3b953`, of which [grocy-mcp-ng](https://github.com/mfrnd/grocy-mcp-ng) has a copy. It was made
+`39de3b953`, of which [grocy-mcp-ng](https://github.com/mfrnd/grocy-mcp-ng) had a copy. It was made
 smaller here so that both can share it. Threads and comments that those tools wrote are recognized.
 
 CodeQL is a trademark of GitHub, Inc. This project is not affiliated with GitHub, nor
