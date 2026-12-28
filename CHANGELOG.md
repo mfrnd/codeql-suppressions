@@ -7,7 +7,8 @@ begins with 0, a minor version may change inputs or behaviour.
 
 ### Changed
 
-- `CONTRIBUTING.md` has rules for wording, titles and files
+- `CONTRIBUTING.md` has rules for wording, titles and files, and the CI refuses a commit message
+  with a link to a session or the footer of a tool
 
 ## [0.2.0] - 2026-12-28
 

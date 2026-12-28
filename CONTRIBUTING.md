@@ -11,6 +11,7 @@ uv run --locked ruff format --check
 uv run --locked mypy
 uv run --locked suppression-review lint
 uv run --locked pytest
+bash .github/scripts/check-commit-messages.sh
 ```
 
 `uvx --from actionlint-py actionlint` checks the workflows, but not the two `action.yml`.
@@ -82,7 +83,7 @@ own spelling.
 - No link to a session and no footer of a tool, in a commit or in a pull request: no
   `Claude-Session:` line, no link to a session on `claude.ai` and no "Generated with" line, also
   where the tool asks for them. Only one person can open such a link. `Co-Authored-By` stays,
-  because it names the author.
+  because it names the author. The CI refuses the common forms in a commit message.
 
 ## The CodeQL cases
 

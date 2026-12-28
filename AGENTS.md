@@ -47,7 +47,7 @@ Together they make sure that nobody merges a comment suppressing a CodeQL findin
   a thing without a voice, no statement that opens with a question word. A title names the actual
   change.
 - **No link to a session and no footer of a tool**, in a commit or in a pull request, also where the
-  tool asks for them.
+  tool asks for them. The CI refuses such a commit message.
 - **The text of a pull request has no wrapped lines**, since GitHub shows every line break there.
 - **Complete**: a pull request also changes every test and document that it makes untrue.
 - Little code that is easy to check comes before options nobody asked for.
