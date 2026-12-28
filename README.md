@@ -256,12 +256,13 @@ place where `lint` refuses it, such as after code, the whole file has to read th
 
 ## C# that cannot be read
 
-The grammar does not know all of C#. `lint` and both actions refuse a file with one of these if it
-may hold a suppression, so that none goes unseen:
+The grammar does not know all of C#. `lint` and both actions refuse a file that they cannot read if
+it may hold a suppression, so that none goes unseen. Known causes:
 
 - An `#if` around less than a whole declaration or statement, such as an enum member, a `case`, an
   argument or a modifier. Move the `#if` around the whole of it.
 - `$""`, for which `""` does the same, and `allows ref struct`.
+- A variable named `with`. Give it another name.
 - Text that the grammar may read on over the end of its line: a directive that ends in `/` or `\`,
   as `#region src/` does, or has a `/*`, and a string or comment that a branch of an `#if` leaves
   open.

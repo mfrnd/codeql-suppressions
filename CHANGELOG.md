@@ -14,8 +14,9 @@ begins with 0, a minor version may change inputs or behaviour.
   with this version, or before: without it, pull requests fail the check.
 - **Some C# files that were read before are reported as unreadable**, if they may hold a
   suppression: the grammar 0.24 does not know an `#if` around less than a whole declaration or
-  statement, `$""` or `allows ref struct`. The same goes for text that it may read on over the line
-  where it ends for the compiler, such as the name in `#region src/`. The README says what to do.
+  statement, `$""`, `allows ref struct` or a variable named `with`. The same goes for text that it
+  may read on over the line where it ends for the compiler, such as the name in `#region src/`. The
+  README says what to do.
 
 ### Fixed
 
