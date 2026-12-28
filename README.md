@@ -200,7 +200,8 @@ Outputs: `findings` and `suppressed`, two numbers.
 On a pull request, the suppressed findings are left out of the upload, so that none becomes an
 alert. On a push and on the schedule everything is uploaded, and the alert of each suppressed
 finding is dismissed with the reason from its comment. An alert dismissed this way is opened again
-once the code no longer suppresses it. Alerts that a person dismissed stay as they are.
+once the code no longer suppresses it, and gets the new reason when that is reworded. Alerts that a
+person dismissed stay as they are.
 
 ### 3. The ruleset
 

@@ -150,6 +150,8 @@ class StandIn:
                 return 200, self.alerts
             case "PATCH", path if path.startswith("/code-scanning/alerts/"):
                 alert = next(a for a in self.alerts if a["number"] == int(last))
+                if alert["state"] == body["state"] == "dismissed":
+                    return 400, {"message": "Alert is already dismissed."}
                 alert.update(body)
                 return 200, alert
             case "GET", "/code-scanning/analyses":

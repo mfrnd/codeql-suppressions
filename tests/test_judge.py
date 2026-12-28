@@ -235,12 +235,13 @@ def test_an_analysis_of_less_than_the_whole_code_is_refused(judge: Judge, mode: 
 
 def test_the_dismissed_alerts_are_what_the_code_suppresses(judge: Judge, state: StandIn) -> None:
     ours = "Suppressed in code: x"
+    current = ("Suppressed in code: " + "why " * 99)[:280].strip()
     state.alerts = [
         _alert(1, 2, "open"),
         _alert(2, 3, "open"),
         _alert(3, 2, "open", commit_sha="old"),
         _alert(4, 2, "open", category="/language:other"),
-        _alert(5, 2, "dismissed", ours),
+        _alert(5, 2, "dismissed", current),
         _alert(6, 3, "dismissed", ours),
         _alert(7, 2, "dismissed", ours, commit_sha="old"),
         _alert(8, 3, "dismissed", "a person's reason"),
@@ -257,7 +258,20 @@ def test_the_dismissed_alerts_are_what_the_code_suppresses(judge: Judge, state: 
     assert len(state.writes()) == 3
     assert state.alerts[0]["dismissed_reason"] == "won't fix"
     comment = state.alerts[0]["dismissed_comment"]
-    assert comment.startswith("Suppressed in code: why why") and len(comment) == 280
+    assert comment == current
+    # What was done has not to be done again.
+    judge.verdict()
+    assert len(state.writes()) == 3
+
+
+def test_a_reason_reworded_in_the_code_reaches_its_alert(judge: Judge, state: StandIn) -> None:
+    state.alerts = [_alert(1, 2, "dismissed", "Suppressed in code: as it was")]
+    judge.write(CODE, _result(2, suppressed=True))
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict() == 0
+    assert state.alerts[0]["state"] == "dismissed"
+    assert state.alerts[0]["dismissed_comment"] == "Suppressed in code: the reason"
+    assert len(state.writes()) == 2
 
 
 def test_an_alert_whose_suppression_nobody_was_shown_stays_open(
