@@ -14,7 +14,7 @@ comment and the code. A later run opens only the threads that are missing, and d
 threads whose suppression is gone.
 
 The check that a run gives belongs to the head commit. So a run fails whenever that commit could
-pass unreviewed.
+pass unreviewed in an open pull request. A merged pull request gets nothing and passes.
 """
 
 from __future__ import annotations
@@ -444,7 +444,8 @@ def review(
 ) -> tuple[bool, int]:
     """Review the pull request of `event`.
 
-    Gives whether every added suppression was shown, and the number of threads opened.
+    Gives whether the check passes, which takes that every added suppression was shown unless the
+    pull request is merged, and the number of threads opened.
     """
     number, head = event["pull_request"]["number"], event["pull_request"]["head"]["sha"]
     listed = github.pages(f"/pulls/{number}/files")
@@ -468,6 +469,11 @@ def review(
                 )
                 annotate("error", text)
                 return False, 0
+        # Only now, since this check counts for an open pull request with the same commit too. A
+        # closed one that is not merged is reviewed, as it can be reopened and keeps the check.
+        if pull["merged"]:
+            log("The pull request is merged, so there is nothing to review.")
+            return True, 0
         compared = github.request("GET", f"/compare/{pull['base']['sha']}...{head}?per_page=1")
         base = objects.fetch(compared["merge_base_commit"]["sha"])
         notes = find(objects, base, head, renamed, exclude, threads_for_removed)
