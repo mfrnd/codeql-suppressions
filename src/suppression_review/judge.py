@@ -225,7 +225,8 @@ def verdict(
     """Compare what CodeQL found with what the code suppresses.
 
     Gives whether the check passes, and the text for the summary of the run. Each finding, unused
-    suppression and refused comment is shown on its line.
+    suppression and refused comment is shown on its line. CodeQL finds nothing in a branch of an
+    `#if` that was not compiled, so an unused suppression in one is shown and fails nothing.
     """
     found = [f for one in read for f in one.findings]
     left = [f for f in found if not f.suppressed]
@@ -234,13 +235,14 @@ def verdict(
     used = {f.place for f in found if f.suppressed}
     used |= {(path, line, "*") for path, line, _ in used}
     analyzed = {one.language for one in read}
-    unused = [
+    without = [
         s
         for s in suppressions
         if s.covers  # Any other is refused by lint already, whatever CodeQL makes of it.
         and language_of(s.path) in analyzed
         and not any((s.path, line, s.rule) in used for line in s.covers)
     ]
+    unused = [s for s in without if not s.conditional]
 
     level = "error" if fail_on_findings else "warning"
     for f in left:
@@ -249,6 +251,10 @@ def verdict(
     for s in unused:
         text = f"This suppresses nothing: CodeQL has no {s.rule} finding under it. Remove it."
         annotate(level, text, s.path, s.line)
+    for s in without:
+        if s.conditional:
+            text = f"CodeQL has no {s.rule} finding under this in the branches that were compiled."
+            annotate("notice", text, s.path, s.line)
     for f in unknown:
         text = (
             f"CodeQL suppresses a {f.rule} finding here, by a comment that nobody was shown: it is "

@@ -12,16 +12,17 @@ begins with 0, a minor version may change inputs or behaviour.
   finding that showed after the merge. The job that analyzes needs
   `CODEQL_ACTION_DIFF_INFORMED_QUERIES: false` in its `env`, as the README shows. Add it together
   with this version, or before: without it, pull requests fail the check.
+- **Some C# files that were read before are reported as unreadable**, if they may hold a
+  suppression: the grammar 0.24 does not know an `#if` around less than a whole declaration or
+  statement, `$""` or `allows ref struct`. The same goes for text that it may read on over the line
+  where it ends for the compiler, such as the name in `#region src/`. The README says what to do.
 
 ### Fixed
 
 - A suppression in the `#elif` or `#else` of a C# `#if` is no longer passed over in silence, as the
-  version 0.25 of the C# grammar takes them for plain text. The grammar is now 0.24. It cannot
-  parse an `#if` that cuts a declaration or a statement in two, `$""`, or `allows ref struct`: a
-  file with one of these that seems to hold a suppression is reported as unreadable.
-- A C# file that seems to hold a suppression is reported as unreadable too when the grammar may read
-  a text on over the line where it ends for the compiler, such as the name in `#region src/`. A
-  suppression below would be missed.
+  version 0.25 of the C# grammar takes them for plain text. The grammar is now 0.24. A suppression
+  inside an `#if` under which CodeQL finds nothing is shown but does not fail `judge`, since the
+  branch may not have been compiled.
 - A reason that is reworded in the code reaches its alert in the Security tab, which kept the old
   one.
 - `judge` no longer fails when GitHub dismisses an alert but answers with an error. It sent the
