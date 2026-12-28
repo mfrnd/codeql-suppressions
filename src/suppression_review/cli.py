@@ -67,8 +67,13 @@ def _verdict(arguments: argparse.Namespace) -> bool:
         return False
     if environment["GITHUB_EVENT_NAME"] != "pull_request":
         ref, commit = environment["GITHUB_REF"], environment["GITHUB_SHA"]
+        newest = judge.is_newest(github, ref, commit)
+        if not newest:
+            log(f"{ref} is no longer at this commit, so no alert is opened again.")
         for one in read:
-            dismissed, opened = judge.keep_dismissed(github, one, suppressions, ref, commit)
+            dismissed, opened = judge.keep_dismissed(
+                github, one, suppressions, ref, commit, newest=newest
+            )
             log(f"{one.language}: {dismissed} alerts dismissed, {opened} opened again.")
     return passed
 

@@ -201,7 +201,8 @@ On a pull request, the suppressed findings are left out of the upload, so that n
 alert. On a push and on the schedule everything is uploaded, and the alert of each suppressed
 finding is dismissed with the reason from its comment. An alert dismissed this way is opened again
 once the code no longer suppresses it, and gets the new reason when that is reworded. Alerts that a
-person dismissed stay as they are.
+person dismissed stay as they are. A run whose commit is no longer the newest of its branch opens
+none again and changes no reason; that waits for the next run.
 
 ### 3. The ruleset
 

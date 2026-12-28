@@ -298,6 +298,24 @@ def test_an_alert_that_is_fixed_once_opened_is_opened_once(judge: Judge, state: 
     assert state.alerts[0]["state"] == "fixed" and len(state.writes()) == 1
 
 
+@pytest.mark.parametrize("main", ["d" * 40, None], ids=["overtaken", "branch deleted"])
+def test_a_run_for_a_commit_no_longer_the_newest_opens_nothing_again(
+    judge: Judge, state: StandIn, main: str | None
+) -> None:
+    state.main = main
+    ours = "Suppressed in code: the reason"
+    state.alerts = [
+        # What the run of the newer commit dismissed, and what no other run may come to dismiss.
+        _alert(1, 2, "dismissed", ours, commit_sha="d" * 40),
+        _alert(2, 2, "open"),
+    ]
+    judge.write(CODE, _result(2, suppressed=True))
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict() == 0
+    assert [a["state"] for a in state.alerts] == ["dismissed", "dismissed"]
+    assert len(state.writes()) == 1
+
+
 def test_an_alert_whose_suppression_nobody_was_shown_stays_open(
     judge: Judge, state: StandIn
 ) -> None:
