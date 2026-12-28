@@ -123,6 +123,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      # Analyze the whole code on a pull request too, not only what it changed.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: false
     strategy:
       fail-fast: false
       matrix:
@@ -168,6 +171,12 @@ jobs:
 A compiled language needs its build between `init` and `analyze`, on whatever system it builds on.
 The job name `verdict` is part of the key by which GitHub follows its alerts: another name makes
 new ones.
+
+**The analysis has to cover the whole code.** On a pull request, CodeQL's action otherwise has most
+data-flow queries leave out a finding that neither starts nor ends on a line that the pull request
+added or changed. One that only takes away a check, or only a suppression, could pass, and the
+finding show after the merge. `judge` refuses such results. `init` reads the variable, and `analyze`
+follows what `init` prepared.
 
 CodeQL reads suppressions only when its query for them runs. `.github/codeql/codeql-config.yml`:
 

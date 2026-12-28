@@ -64,12 +64,26 @@ def _files(analyzed: Path) -> list[Path]:
     return files
 
 
+def _runs(file: Path) -> dict[str, Any]:
+    # What CodeQL wrote, refused where it may leave out findings in code that did not change.
+    sarif: dict[str, Any] = json.loads(file.read_text(encoding="utf-8"))
+    for run in sarif["runs"]:
+        if mode := run.get("properties", {}).get("incrementalMode"):
+            raise SystemExit(
+                f"::error::{code(file.name)} is no analysis of the whole code but {code(mode)}, so "
+                "a finding away from the change could go unseen. Set "
+                "`CODEQL_ACTION_DIFF_INFORMED_QUERIES: false` in the `env` of the job that "
+                "analyzes, as the README shows."
+            )
+    return sarif
+
+
 def logs(analyzed: Path) -> list[Log]:
     """Read every SARIF file under `analyzed`."""
     read = []
     for file in _files(analyzed):
         findings, category = [], ""
-        for run in json.loads(file.read_text(encoding="utf-8"))["runs"]:
+        for run in _runs(file)["runs"]:
             category = run.get("automationDetails", {}).get("id", "").rstrip("/")
             tool = run["tool"]
             severity = {
@@ -105,7 +119,7 @@ def prepare(analyzed: Path, upload: Path, pull_request: bool) -> None:
         if not pull_request:
             shutil.copyfile(file, upload / file.name)
             continue
-        sarif = json.loads(file.read_text(encoding="utf-8"))
+        sarif = _runs(file)
         for run in sarif["runs"]:
             run["results"] = [r for r in run["results"] if not _suppressed(r)]
         (upload / file.name).write_text(json.dumps(sarif), encoding="utf-8")

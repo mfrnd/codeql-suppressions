@@ -5,6 +5,14 @@ begins with 0, a minor version may change inputs or behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **`judge` refuses results that do not cover the whole code**, as CodeQL's action writes them for a
+  pull request by default. One that only took away a check, or a suppression, could pass with a
+  finding that showed after the merge. The job that analyzes needs
+  `CODEQL_ACTION_DIFF_INFORMED_QUERIES: false` in its `env`, as the README shows. Add it together
+  with this version, or before: without it, pull requests fail the check.
+
 ### Fixed
 
 - A suppression in the `#elif` or `#else` of a C# `#if` is no longer passed over in silence, as the
