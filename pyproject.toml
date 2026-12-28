@@ -21,11 +21,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 # All that runs beside the write token: the parser that finds the comments, and its two grammars.
-# A new minor version of a grammar may name its nodes in another way, as 0.25 of the C# one did for
-# `///`, and a comment would be missed. So each is raised by hand, when the vectors pass with it.
+# A new minor version of a grammar may miss a comment: since 0.25, the C# one takes every branch of
+# an `#if` but the first for plain text, without an error. So each is raised by hand, when the tests
+# pass with it.
 dependencies = [
     "tree-sitter>=0.26",
-    "tree-sitter-c-sharp>=0.25,<0.26",
+    "tree-sitter-c-sharp>=0.24,<0.25",
     "tree-sitter-python>=0.25,<0.26",
 ]
 

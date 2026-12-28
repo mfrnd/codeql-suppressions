@@ -14,7 +14,9 @@ This module takes a `codeql[rule]` after anything at all for ignored, which is n
 `else:` or a `/* */`. `lint` refuses every such comment, and the review shows it as one to refuse.
 
 `tests/vectors.json` holds this module to what the real CodeQL answered. tree-sitter finds the
-comments, so that a marker inside a string is none. It reads every branch of an `#if`.
+comments, so that a marker inside a string is none. It reads every branch of an `#if`. A file that
+it cannot parse, or may parse in another way than the compiler, is refused if it may hold a marker.
+A comment on a `#define` or `#undef` line is not seen; it covers no code.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from pathlib import Path, PurePosixPath
 
 import tree_sitter_c_sharp
 import tree_sitter_python
-from tree_sitter import Language, Parser, Query, QueryCursor
+from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
 LANGUAGES = {".cs": "csharp", ".py": "python", ".pyw": "python"}
 _GRAMMARS = {
@@ -40,9 +42,14 @@ _GRAMMARS = {
 }
 
 _COMMENTS = {
-    "csharp": "[(comment) (documentation_comment)] @c",
+    "csharp": "(comment) @c",
     "python": "(comment) @c",
 }
+
+# Texts of C# that the grammar may read on over a line that ends them for the compiler.
+_TEXTS = """[(comment) (preproc_arg) (verbatim_string_literal) (raw_string_literal)
+             (interpolated_string_expression)] @t"""
+_BRANCH = re.compile(r"\s*#\s*(?:if|elif|else|endif)\b")
 
 # CodeQL's own patterns, to which only ASCII has letters and spaces. It writes the third as
 # `(?<=^|;)`, which Python does not take.
@@ -169,23 +176,42 @@ def _comments(text: str, lines: list[str], language: str) -> list[_Comment]:
     root = Parser(grammar).parse(text.encode()).root_node
     if root.has_error:
         raise UnreadableError("it does not parse, or is newer than the grammar that reads it")
+    if language == "csharp":
+        _check_lines(root, lines)
     found = []
     for node in QueryCursor(Query(grammar, _COMMENTS[language])).captures(root).get("c", []):
         row, column = node.start_point
         alone = not lines[row].encode()[:column].decode().strip()
-        raw = (node.text or b"").decode()
-        # Lines of `///` one below the other are one node, and a comment each to CodeQL.
-        for piece in raw.split("\n") if node.type == "documentation_comment" else [raw]:
-            if piece := piece.strip():
-                opening = next(o for o in ("////", "///", "//", "/*", "#") if piece.startswith(o))
-                opening = opening.replace("////", "//")
-                body = piece[len(opening) :]
-                if opening == "/*":
-                    body = body.removesuffix("*/")
-                end = row + piece.count("\n")
-                found.append(_Comment(row + 1, end + 1, opening, body, alone))
-                row, alone = end + 1, True
+        raw = (node.text or b"").decode().strip()
+        opening = next(o for o in ("////", "///", "//", "/*", "#") if raw.startswith(o))
+        opening = opening.replace("////", "//")
+        body = raw[len(opening) :]
+        if opening == "/*":
+            body = body.removesuffix("*/")
+        found.append(_Comment(row + 1, row + raw.count("\n") + 1, opening, body, alone))
     return sorted(found, key=lambda c: c.line)
+
+
+def _in_branch(node: Node) -> bool:
+    parent = node.parent
+    while parent is not None and parent.type != "preproc_if":
+        parent = parent.parent
+    return parent is not None
+
+
+def _check_lines(root: Node, lines: list[str]) -> None:
+    # A directive ends with its line, and a branch that is not compiled ends at the next `#else` or
+    # `#endif`, whatever text is open there. The grammar reads on, and would take code for text.
+    query = Query(_GRAMMARS["csharp"], _TEXTS)
+    for node in QueryCursor(query).captures(root).get("t", []):
+        first, last = node.start_point[0], node.end_point[0]
+        if first < last and (
+            node.type == "preproc_arg"
+            or (node.type == "comment" and lines[first].lstrip().startswith("#"))
+            or (node.parent is not None and node.parent.type == "interpolation_format_clause")
+            or (_in_branch(node) and any(map(_BRANCH.match, lines[first + 1 : last + 1])))
+        ):
+            raise UnreadableError(f"the text that begins on line {first + 1} may end earlier")
 
 
 def _fills_its_line(comment: _Comment, lines: list[str]) -> bool:

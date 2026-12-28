@@ -133,6 +133,44 @@ def test_a_file_that_could_hide_a_suppression_is_not_read_with_a_guess(
         read(path, data)
 
 
+def test_a_comment_is_read_in_every_branch_of_a_condition() -> None:
+    text = _method(
+        "#if DEBUG",
+        "// codeql[cs/a] first",
+        "Call();",
+        "#elif TRACE",
+        "// codeql[cs/b] second",
+        "Call();",
+        "#else",
+        "#if NET",
+        "// codeql[cs/c] nested",
+        "Call();",
+        "#else",
+        "/// codeql[cs/d] refused",
+        "Call();",
+        "#endif",
+        "#endif",
+    )
+    assert [s.rule for s in _found("a.cs", text)] == ["cs/a", "cs/b", "cs/c", "cs/d"]
+    assert len(_problems("a.cs", text)) == 1
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("#region src/", "// codeql[cs/x] r", "Call();", "#endregion"),
+        ("#region a \\", "// codeql[cs/x] r", "Call();", "#endregion"),
+        ("#region /* a", "// lgtm", "Call();", "// */", "#endregion"),
+        ("#if A", 'var a = @"', "#endif", "// codeql[cs/x] r", "Call();", "#if A", '";', "#endif"),
+        ("#if A", "/*", "#endif", "// lgtm", "Call();", "#if A", "*/", "#endif"),
+        ('var a = $"{b:/*}";', "// lgtm", 'var c = $"{F(/* a */ 1)}";'),
+    ],
+)
+def test_text_that_ends_before_the_grammar_thinks_is_not_read(lines: tuple[str, ...]) -> None:
+    with pytest.raises(UnreadableError):
+        read("a.cs", _method(*lines).encode())
+
+
 def test_a_file_that_does_not_parse_is_no_matter_without_a_marker() -> None:
     assert read("a.cs", b"class C { void M( {\n") == ([], [])
 
