@@ -163,6 +163,7 @@ def test_a_comment_is_read_in_every_branch_of_a_condition() -> None:
         ("#region /* a", "// lgtm", "Call();", "// */", "#endregion"),
         ("#if A", 'var a = @"', "#endif", "// codeql[cs/x] r", "Call();", "#if A", '";', "#endif"),
         ("#if A", "/*", "#endif", "// lgtm", "Call();", "#if A", "*/", "#endif"),
+        ("#if A", '[X(@"', "#endif", "// lgtm", "int a;", "#if A", '")]', "#endif", "void F() { }"),
         ('var a = $"{b:/*}";', "// lgtm", 'var c = $"{F(/* a */ 1)}";'),
     ],
 )

@@ -193,8 +193,9 @@ def _comments(text: str, lines: list[str], language: str) -> list[_Comment]:
 
 
 def _in_branch(node: Node) -> bool:
+    # An `#if` around an attribute has a type of its own, `preproc_if_in_attribute_list`.
     parent = node.parent
-    while parent is not None and parent.type != "preproc_if":
+    while parent is not None and not parent.type.startswith("preproc_if"):
         parent = parent.parent
     return parent is not None
 
