@@ -22,6 +22,8 @@ begins with 0, a minor version may change inputs or behaviour.
 - A C# file that seems to hold a suppression is reported as unreadable too when the grammar may read
   a text on over the line where it ends for the compiler, such as the name in `#region src/`. A
   suppression below would be missed.
+- A reason that is reworded in the code reaches its alert in the Security tab, which kept the old
+  one.
 
 ## [0.1.1] - 2026-12-27
 

@@ -147,8 +147,9 @@ def keep_dismissed(
     """Make the dismissed alerts of one language those that the code suppresses.
 
     GitHub keeps an alert dismissed when its finding goes. One dismissed here is opened again once
-    the code no longer suppresses it, and GitHub then closes it as fixed if it is. What a person
-    dismissed is left alone, and an alert stays open whose suppression nobody was shown.
+    the code no longer suppresses it, and GitHub then closes it as fixed if it is. One whose reason
+    was reworded in the code is dismissed anew. What a person dismissed is left alone, and an alert
+    stays open whose suppression nobody was shown.
     """
     suppressed = {f.place for f in log.findings if f.suppressed}
     reasons = {(s.path, line, s.rule): s.reason for s in suppressions for line in s.covers}
@@ -165,15 +166,19 @@ def keep_dismissed(
             shown = place in suppressed and reason is not None
             holds = shown and latest["commit_sha"] == commit
             address = f"/code-scanning/alerts/{alert['number']}"
-            if state == "open" and holds:
-                comment = (_DISMISSED + (reason or "no reason given"))[:_DISMISSED_LIMIT]
+            # Stripped after the cut, to compare equal should GitHub trim it.
+            comment = (_DISMISSED + (reason or "no reason given"))[:_DISMISSED_LIMIT].strip()
+            if state == "dismissed":
+                given = str(alert["dismissed_comment"] or "")
+                if not given.startswith(_DISMISSED) or (holds and given == comment):
+                    continue
+                # Also before a new reason: GitHub refuses to dismiss what is dismissed.
+                github.request("PATCH", address, {"state": "open"})
+                counts[1] += not holds
+            if holds:
                 change = {"state": "dismissed", "dismissed_reason": "won't fix"}
                 github.request("PATCH", address, {**change, "dismissed_comment": comment})
                 counts[0] += 1
-            ours = str(alert["dismissed_comment"] or "").startswith(_DISMISSED)
-            if state == "dismissed" and not holds and ours:
-                github.request("PATCH", address, {"state": "open"})
-                counts[1] += 1
     return counts[0], counts[1]
 
 

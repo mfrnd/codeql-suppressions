@@ -49,6 +49,7 @@ Not measured: a comment on the whole of a deleted file.
 | An upload can end in an error although the step that made it passed | probe | Reads the state of the upload and the error of each analysis |
 | A dismissed alert stays dismissed when its finding is no longer suppressed, or is gone | probe | Opens it again; GitHub then closes it if it is fixed |
 | An edit to the flagged line or one after it makes a new alert. One above it does not | probe | Dismisses again on every run |
+| To dismiss an alert that is dismissed is refused with 400, "Alert is already dismissed." | KeePassGate | Opens it first, to give it another reason |
 | A dismissal comment of more than 280 characters is refused with 422 | probe | Cuts it |
 
 ## Which comments CodeQL takes for a suppression
