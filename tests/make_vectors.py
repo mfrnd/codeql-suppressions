@@ -1,6 +1,6 @@
-"""Writes `tests/vectors.json`: suppression comments, and what CodeQL made of each.
+"""Writes `tests/vectors.json`: suppression comments, and CodeQL's answer to each.
 
-The reader decides what a comment suppresses as CodeQL does, and these cases hold it to that. A real
+The reader decides the effect of a comment as CodeQL does, and these cases hold it to that. A real
 CodeQL analyzes each one, every finding is written down with whether CodeQL suppressed it, and
 `test_reader.py` expects the same answer from the reader.
 

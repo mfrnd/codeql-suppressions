@@ -1,4 +1,4 @@
-"""What the reader makes of a comment, held to what CodeQL answered for the same source."""
+"""The reader's view of a comment, held to CodeQL's answer for the same source."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def test_the_vectors_are_the_cases_of_the_script_that_makes_them() -> None:
         ("a.cs", _method("// nobody would call this lgtm", "Call();")),
     ],
 )
-def test_what_is_no_suppression_is_left_alone(path: str, text: str) -> None:
+def test_text_that_is_no_suppression_is_left_alone(path: str, text: str) -> None:
     assert read(path, text.encode()) == ([], [])
 
 

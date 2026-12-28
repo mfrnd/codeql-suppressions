@@ -59,7 +59,7 @@ select = ["E", "W", "F", "I", "B", "C4", "UP", "SIM", "RET", "PTH", "RUF", "D"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-# A test says what it does in its name.
+# The name of a test describes it.
 "tests/**" = ["D"]
 
 [tool.mypy]

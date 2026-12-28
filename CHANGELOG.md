@@ -1,7 +1,7 @@
 # Changelog
 
 The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version
-begins with 0, a minor version may change inputs or behaviour.
+begins with 0, a minor version may change inputs or behavior.
 
 ## [Unreleased]
 
@@ -9,6 +9,8 @@ begins with 0, a minor version may change inputs or behaviour.
 
 - `CONTRIBUTING.md` has rules for wording, titles and files, and the CI refuses a commit message
   with a link to a session or the footer of a tool
+- The documentation, the help, the messages and the texts that the review posts follow the rules for
+  wording, such as American spelling
 
 ## [0.2.0] - 2026-12-28
 

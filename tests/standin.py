@@ -1,6 +1,6 @@
 """A stand-in for GitHub's API: one repository with one pull request, over real HTTP.
 
-It answers as `docs/github-behaviour.md` says GitHub does.
+It answers as `docs/github-behaviour.md` describes GitHub's answers.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ class Failure:
 
 
 class StandIn:
-    """The state of the repository `o/r` and its pull request 7, and what was asked of it."""
+    """The state of the repository `o/r` and its pull request 7, and the requests it got."""
 
     def __init__(self) -> None:
         self.head = "h" * 40
