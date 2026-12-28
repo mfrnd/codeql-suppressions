@@ -21,7 +21,7 @@ ONE = "# codeql[py/x] the reason\nx = 1\n"
 MARK = "<!-- code-scanning: {} -->"
 
 
-# What needs a thread
+# Suppressions that need a thread
 
 
 def _find(
@@ -59,7 +59,7 @@ def test_a_suppression_is_new_when_its_text_or_the_code_under_it_is(
         "second above": (far + ONE, ONE + far + ONE, [1]),
         # Code taken away between a comment and other code puts the comment over that code.
         "code taken away": ("# codeql[py/x] the reason\ny = 2\nx = 1\n", ONE, [1]),
-        # What was seen as ignored was not accepted as a suppression, nor after any other code.
+        # A marker shown as ignored was not accepted as a suppression, nor after any other code.
         "ignored, then not": ("x = 1  # codeql[py/x] r\ny = 2\n", "# codeql[py/x] r\ny = 2\n", [1]),
         "ignored, other code": (
             "if y:\n    y()  # codeql[py/x] r\n    x = 1\n",
@@ -158,7 +158,7 @@ def test_a_renamed_file_keeps_its_suppressions_and_a_copied_one_does_not(
     ]
 
 
-def test_what_a_file_held_under_an_excluded_name_is_not_known(
+def test_suppressions_a_file_had_under_an_excluded_name_are_new(
     repository: Repository, tmp_path: Path
 ) -> None:
     base, head = {"vendor/a.py": ONE}, {"src/a.py": ONE}
@@ -237,7 +237,7 @@ def test_a_name_or_a_rule_cannot_end_the_mark() -> None:
     assert review._mark(comment) == key
 
 
-# What is written
+# The threads and the comment
 
 
 class Memory:
@@ -426,7 +426,7 @@ def test_a_pending_review_is_deleted_before_its_threads_can_count(
     assert [r["state"] for r in state.reviews.values()] == ["COMMENTED"]
 
 
-def test_a_thread_that_github_only_said_to_have_made_fails_the_check(
+def test_a_thread_that_github_reported_but_did_not_make_fails_the_check(
     pull: Pull, state: StandIn, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pull.push(_many(3))
@@ -617,7 +617,7 @@ def test_a_commit_that_two_open_pull_requests_share_does_not_pass(
     assert "Pull request 249 has the same head commit" in capsys.readouterr().out
 
 
-def test_what_the_target_branch_lost_since_is_not_new(pull: Pull, state: StandIn) -> None:
+def test_a_suppression_the_target_branch_lost_since_is_not_new(pull: Pull, state: StandIn) -> None:
     state.merge_base = pull.repository.commit("refs/heads/fork", {"a.py": ONE})
     pull.push({"a.py": ONE + "y = 2\n"})
     assert pull.review() == (0, "threads=0\n")
@@ -670,7 +670,7 @@ def test_git_starts_no_maintenance_that_could_outlive_it(
     # Git writes down each program before it starts it, and so do the programs it starts.
     events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
     started = [event["argv"] for event in events if event["event"] == "child_start"]
-    assert started  # The other side of the fetch at least, or the trace says nothing.
+    assert started  # The other side of the fetch at least, or the trace is empty.
     assert not [argv for argv in started if {"maintenance", "gc"} & set(argv)]
 
 

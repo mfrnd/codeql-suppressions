@@ -103,7 +103,7 @@ def test_the_check_passes_when_every_finding_is_suppressed_by_a_comment(judge: J
 
 
 @pytest.mark.parametrize(
-    ("code", "results", "says", "options"),
+    ("code", "results", "expected", "options"),
     [
         (CODE, [_result(2, True), _result(3)], "a.py,line=3::py/x: a finding%0A", "findings"),
         (CODE, [], "a.py,line=1::This suppresses nothing", "unused"),
@@ -119,13 +119,13 @@ def test_the_check_fails_and_shows_the_line(
     capsys: pytest.CaptureFixture[str],
     code: str,
     results: list[dict[str, Any]],
-    says: str,
+    expected: str,
     options: str,
 ) -> None:
     judge.write(code, *results)
     assert judge.verdict() == 1
-    assert says in capsys.readouterr().out
-    # Only these two can be told to pass.
+    assert expected in capsys.readouterr().out
+    # Only these two can be set to pass.
     assert judge.verdict("false" if options == "findings" else "true") == (options != "findings")
     assert judge.verdict(unused="false") == (options != "unused")
 
@@ -171,7 +171,7 @@ def test_a_marker_for_every_rule_accounts_for_the_finding_on_its_line(
     assert "nobody was shown" not in printed and "suppresses nothing" not in printed
 
 
-def test_a_marker_after_other_text_is_not_said_to_suppress_nothing(
+def test_a_marker_after_other_text_is_not_reported_as_unused(
     judge: Judge, capsys: pytest.CaptureFixture[str]
 ) -> None:
     judge.write("if a:\n    b()\nelse:  # codeql[py/x] r\n    x = 1\n", _result(4, suppressed=True))
@@ -212,7 +212,7 @@ def test_an_upload_that_did_not_land_fails_the_check(
     assert judge.verdict(sarif=sarif) == 1
 
 
-def test_a_pull_request_uploads_what_nothing_suppresses_and_main_everything(judge: Judge) -> None:
+def test_a_pull_request_uploads_only_unsuppressed_findings_and_main_all(judge: Judge) -> None:
     judge.write(CODE, _result(2, suppressed=True), _result(3))
     assert judge.prepare() == 0
     written = judge.upload / "python.sarif"
@@ -255,7 +255,7 @@ def test_an_analysis_of_less_than_the_whole_code_is_refused(
             step()
 
 
-def test_the_dismissed_alerts_are_what_the_code_suppresses(judge: Judge, state: StandIn) -> None:
+def test_the_dismissed_alerts_are_those_the_code_suppresses(judge: Judge, state: StandIn) -> None:
     ours = "Suppressed in code: x"
     current = ("Suppressed in code: " + "why " * 99)[:280].strip()
     state.alerts = [
@@ -281,7 +281,7 @@ def test_the_dismissed_alerts_are_what_the_code_suppresses(judge: Judge, state: 
     assert state.alerts[0]["dismissed_reason"] == "won't fix"
     comment = state.alerts[0]["dismissed_comment"]
     assert comment == current
-    # What was done has not to be done again.
+    # A change already made is not made again.
     judge.verdict()
     assert len(state.writes()) == 3
 
@@ -349,7 +349,7 @@ def test_a_run_for_a_commit_no_longer_the_newest_opens_nothing_again(
     state.main = main
     ours = "Suppressed in code: the reason"
     state.alerts = [
-        # What the run of the newer commit dismissed, and what no other run may come to dismiss.
+        # The alert that the newer commit's run dismissed, and one that only this run may see.
         _alert(1, 2, "dismissed", ours, commit_sha="d" * 40),
         _alert(2, 2, "open"),
     ]

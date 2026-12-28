@@ -1,4 +1,4 @@
-"""What a comment suppresses, as CodeQL decides it, and the one way it is written.
+"""The effect of a suppression comment, as CodeQL decides it, and its one accepted spelling.
 
 CodeQL's query `AlertSuppression.ql` reads these comments:
 
@@ -10,13 +10,13 @@ CodeQL's query `AlertSuppression.ql` reads these comments:
 - In Python, `noqa` without a colon right after it covers every rule on its own line.
 - In C#, a `/* */` comment over several lines is never read.
 
-This module takes a `codeql[rule]` after anything at all for ignored, which is not true after
-`else:` or a `/* */`. `lint` refuses every such comment, and the review shows it as one to refuse.
+This module takes a `codeql[rule]` after any other text for ignored, which is not true after
+`else:` or a `/* */`. `lint` refuses every such comment, and the review marks it as refused.
 
-`tests/vectors.json` holds this module to what the real CodeQL answered. tree-sitter finds the
-comments, so that a marker inside a string is none. It reads every branch of an `#if`. A file that
-it cannot parse, or may parse in another way than the compiler, is refused if it may hold a marker.
-A comment on a `#define` or `#undef` line is not seen; it covers no code.
+`tests/vectors.json` holds this module to the answers of the real CodeQL. tree-sitter finds the
+comments, so that a marker inside a string does not count. It reads every branch of an `#if`. A file
+that it cannot parse, or may parse in another way than the compiler, is refused if it may hold a
+marker. A comment on a `#define` or `#undef` line is not seen; it covers no code.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ _ODD_NEWLINE = {
     "csharp": re.compile("\r(?!\n)|[\x85\u2028\u2029]"),
     "python": re.compile("\r(?!\n)"),
 }
-# The encodings a Python file may declare: in these, ASCII means what it says.
+# The encodings a Python file may declare: in these, every ASCII byte is the same character.
 _ENCODINGS = ("utf-8", "utf-8-sig", "ascii", "iso-8859-1")
 
 RULE = re.compile(r"[a-z0-9]+(?:/[a-z0-9][a-z0-9_-]*)+")
@@ -81,10 +81,11 @@ class UnreadableError(Exception):
 class Suppression:
     """One marker: `rule` is `*` for every rule, and `covers` are the lines it applies to.
 
-    `covers` is empty where CodeQL ignores the marker, as far as this module can tell. `target` is
-    the code on the covered lines. Where there are none it is the whole file, since that decides
-    whether CodeQL ignores the marker: who accepted an ignored one has not accepted it anywhere
-    else. `conditional` is one in a branch of an `#if`, which a build may leave out.
+    `covers` is empty where CodeQL ignores the marker, as far as this module can know. `target` is
+    the code on the covered lines. Without covered lines it is the whole file, since the file
+    decides whether CodeQL ignores the marker: a person who accepted an ignored marker has not
+    accepted it anywhere else. `conditional` is true in a branch of an `#if`, which a build may
+    leave out.
     """
 
     path: str
@@ -99,7 +100,7 @@ class Suppression:
 
 @dataclass(frozen=True)
 class Problem:
-    """Why a comment is refused, or a whole file on line 1."""
+    """The reason a comment is refused, or a whole file on line 1."""
 
     path: str
     line: int
@@ -122,15 +123,15 @@ def language_of(path: str) -> str | None:
 
 
 def excluded(path: str, patterns: Sequence[str]) -> bool:
-    """Say whether `path` fits one of `patterns`, in which `*` stands for any text, `/` too."""
+    """Check whether `path` fits one of `patterns`, in which `*` stands for any text, `/` too."""
     return any(fnmatchcase(path, pattern) for pattern in patterns)
 
 
 def read(path: str, data: bytes) -> tuple[list[Suppression], list[Problem]]:
-    """Give every suppression in a file, and what is wrong with how each is written.
+    """Give every suppression in a file, and the problems in its spelling.
 
     Raises:
-        UnreadableError: The file may hold a suppression that this cannot see.
+        UnreadableError: The file may hold a suppression that this module cannot see.
     """
     language = LANGUAGES[PurePosixPath(path).suffix.lower()]
     text = _decode(data, language)
@@ -277,7 +278,7 @@ def _problems(comment: _Comment, comments: list[_Comment], lines: list[str]) -> 
     else:
         under = comment.end + 1
         if under > len(lines) or not lines[under - 1].strip():
-            problems.append("there is no code directly below it, which is all it covers.")
+            problems.append("there is no code directly below it, and it covers only the next line.")
         elif any(c.line == under and _fills_its_line(c, lines) for c in comments):
             problems.append("there is a comment below it, and it covers only the next line.")
     return problems
@@ -286,7 +287,7 @@ def _problems(comment: _Comment, comments: list[_Comment], lines: list[str]) -> 
 def scan(root: Path, exclude: Sequence[str] = ()) -> tuple[int, list[Suppression], list[Problem]]:
     """Read every C# and Python file git tracks under `root` but those that `exclude` names.
 
-    Gives how many there are, their suppressions, and what `lint` refuses in them.
+    Gives the number of files, their suppressions, and the problems for which `lint` refuses them.
     """
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--", *(f":(icase)*{e}" for e in LANGUAGES)],

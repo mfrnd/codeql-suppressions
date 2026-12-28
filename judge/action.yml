@@ -1,5 +1,5 @@
 name: Verdict on CodeQL findings
-description: Uploads what CodeQL found, and fails on a finding that no comment suppresses
+description: Uploads the findings of CodeQL, and fails on a finding that no comment suppresses
 
 # Runs after the analyses, on the checkout they analyzed. Each analysis keeps its SARIF file in an
 # artifact named `analyzed-<language>` and uploads nothing itself.
@@ -12,7 +12,7 @@ inputs:
     description: Fail on a finding that nothing suppresses; with false, only show it
     default: "true"
   fail-on-unused:
-    description: Fail on a suppression under which CodeQL found nothing; with false, only show it
+    description: Fail on a suppression under which CodeQL finds nothing; with false, only show it
     default: "true"
   exclude:
     description: Paths to skip, separated by spaces or line breaks, as for `review`
@@ -20,10 +20,10 @@ inputs:
 
 outputs:
   findings:
-    description: How many findings nothing suppresses
+    description: The number of findings that nothing suppresses
     value: ${{ steps.verdict.outputs.findings }}
   suppressed:
-    description: How many findings the code suppresses
+    description: The number of findings that the code suppresses
     value: ${{ steps.verdict.outputs.suppressed }}
 
 runs:

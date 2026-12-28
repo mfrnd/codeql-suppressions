@@ -83,7 +83,7 @@ def _review(arguments: argparse.Namespace) -> bool:
     if "pull_request" not in event:
         annotate("error", "The review runs for a pull request only.")
         return False
-    told, opened = review.review(
+    complete, opened = review.review(
         _github(),
         os.environ["GITHUB_SERVER_URL"],
         os.environ["GITHUB_TOKEN"],
@@ -94,11 +94,11 @@ def _review(arguments: argparse.Namespace) -> bool:
         exclude=arguments.exclude,
     )
     _output("threads", opened)
-    return told
+    return complete
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run one subcommand, and give 1 when what it checks does not pass."""
+    """Run one subcommand, and give 1 when its check does not pass."""
     parser = argparse.ArgumentParser(prog="suppression-review", description=__doc__)
     commands = parser.add_subparsers(required=True, metavar="command")
     exclude = argparse.ArgumentParser(add_help=False)
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     lint = commands.add_parser(
-        "lint", parents=[exclude], help="check how the suppressions in the code are written"
+        "lint", parents=[exclude], help="check the spelling of the suppressions in the code"
     )
     lint.add_argument("root", type=Path, nargs="?", default=Path(), help="default: this folder")
     lint.set_defaults(run=_lint)

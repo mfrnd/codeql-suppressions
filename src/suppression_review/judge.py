@@ -1,9 +1,9 @@
-"""Judges what CodeQL found, from the SARIF files it wrote.
+"""Judges the findings of CodeQL, from the SARIF files it wrote.
 
 CodeQL marks a finding that a comment suppresses as `inSource`. Code scanning ignores that mark and
-would make an alert of it. So nothing is uploaded by the analysis; `prepare` decides what is, and
-`verdict` whether the check passes. It judges CodeQL's own files, since GitHub cuts what a pull
-request uploads to the lines it changed.
+would make an alert of it. So the analysis uploads nothing; `prepare` writes the upload, and
+`verdict` decides whether the check passes. It judges CodeQL's own files, since GitHub cuts the
+upload of a pull request to the lines it changed.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class Finding:
 
     @property
     def place(self) -> tuple[str, int, str]:
-        """What a finding, the suppression over it and its alert have in common."""
+        """The place that a finding, the suppression over it and its alert share."""
         return self.path, self.line, self.rule
 
 
@@ -65,7 +65,7 @@ def _files(analyzed: Path) -> list[Path]:
 
 
 def _runs(file: Path) -> dict[str, Any]:
-    # What CodeQL wrote, refused where it may leave out findings in code that did not change.
+    # The file as CodeQL wrote it, refused where it may leave out findings in unchanged code.
     sarif: dict[str, Any] = json.loads(file.read_text(encoding="utf-8"))
     for run in sarif["runs"]:
         if mode := run.get("properties", {}).get("incrementalMode"):
@@ -108,7 +108,7 @@ def logs(analyzed: Path) -> list[Log]:
 
 
 def prepare(analyzed: Path, upload: Path, pull_request: bool) -> None:
-    """Write what is uploaded into `upload`.
+    """Write the files to upload into `upload`.
 
     For a pull request the suppressed findings are left out, so that none becomes an alert there.
     Otherwise everything is uploaded, and `keep_dismissed` dismisses the alerts of those.
@@ -126,7 +126,7 @@ def prepare(analyzed: Path, upload: Path, pull_request: bool) -> None:
 
 
 def upload_error(github: GitHub, sarif: str) -> str:
-    """Say what became of an upload when GitHub did not take it; empty when it did.
+    """Give the error of an upload that GitHub did not take; empty when it took the upload.
 
     The step that uploads can pass although GitHub could not process the file.
     """
@@ -142,8 +142,8 @@ def upload_error(github: GitHub, sarif: str) -> str:
 
 
 def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
-    # GitHub refuses to dismiss an alert twice, so it is read before a second try. One whose finding
-    # is gone reads `fixed` once it is opened, so only `dismissed` tells.
+    # GitHub refuses to dismiss an alert twice, so it is read before a second try. An alert
+    # whose finding is gone reads `fixed` once it is opened, so only `dismissed` is certain.
     address = f"/code-scanning/alerts/{number}"
 
     def done() -> bool:
@@ -159,7 +159,7 @@ def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
 
 
 def is_newest(github: GitHub, ref: str, commit: str) -> bool:
-    """Say whether `ref` is still at `commit`; it is not when it was deleted meanwhile."""
+    """Check that `ref` is still at `commit`; a ref deleted meanwhile is not."""
     try:
         newest = github.request("GET", f"/commits/{quote(ref, safe='')}")
     except RefusedError as refusal:
@@ -178,16 +178,16 @@ def keep_dismissed(
     *,
     newest: bool,
 ) -> tuple[int, int]:
-    """Make the dismissed alerts of one language those that the code suppresses.
+    """Bring the dismissed alerts of one language in line with the suppressions in the code.
 
-    GitHub keeps an alert dismissed when its finding goes. One dismissed here is opened again once
-    the code no longer suppresses it, and GitHub then closes it as fixed if it is. One whose reason
-    was reworded in the code is dismissed anew. What a person dismissed is left alone, and an alert
-    stays open whose suppression nobody was shown.
+    GitHub keeps an alert dismissed when its finding goes. An alert dismissed here is opened again
+    once the code no longer suppresses it, and GitHub then closes it if it is fixed. An alert whose
+    reason was reworded in the code is dismissed anew. An alert that a person dismissed is left
+    alone, and an alert whose suppression nobody was shown stays open.
 
-    Without `newest`, a newer commit overtook this run, and what its run dismissed would look here
-    as if it were no longer suppressed. So nothing is opened then. What this commit suppresses is
-    still dismissed, since the newer one may get no run.
+    Without `newest`, a newer commit overtook this run, and the alerts that its run dismissed would
+    look here as if they were no longer suppressed. So nothing is opened then. The alerts of the
+    findings that this commit suppresses are still dismissed, since the newer commit may get no run.
     """
     suppressed = {f.place for f in log.findings if f.suppressed}
     reasons = {(s.path, line, s.rule): s.reason for s in suppressions for line in s.covers}
@@ -209,7 +209,7 @@ def keep_dismissed(
                 given = str(alert["dismissed_comment"] or "")
                 if not given.startswith(_DISMISSED) or (holds and given == comment):
                     continue
-                # Also before a new reason: GitHub refuses to dismiss what is dismissed.
+                # Also before a new reason: GitHub refuses to dismiss an alert twice.
                 _change_alert(github, alert["number"], {"state": "open"})
                 counts[1] += not holds
             if holds:
@@ -227,11 +227,12 @@ def verdict(
     fail_on_findings: bool,
     fail_on_unused: bool,
 ) -> tuple[bool, str]:
-    """Compare what CodeQL found with what the code suppresses.
+    """Compare the findings of CodeQL with the suppressions in the code.
 
-    Gives whether the check passes, and the text for the summary of the run. Each finding, unused
-    suppression and refused comment is shown on its line. CodeQL finds nothing in a branch of an
-    `#if` that was not compiled, so an unused suppression in one is shown and fails nothing.
+    Gives the verdict, true when the check passes, and the text for the summary of the run. Each
+    finding, unused suppression and refused comment is shown on its line. CodeQL finds nothing in a
+    branch of an `#if` that was not compiled, so an unused suppression in such a branch is shown and
+    fails nothing.
     """
     found = [f for one in read for f in one.findings]
     left = [f for f in found if not f.suppressed]
@@ -243,7 +244,7 @@ def verdict(
     without = [
         s
         for s in suppressions
-        if s.covers  # Any other is refused by lint already, whatever CodeQL makes of it.
+        if s.covers  # Lint refuses any other already, whatever CodeQL does with it.
         and language_of(s.path) in analyzed
         and not any((s.path, line, s.rule) in used for line in s.covers)
     ]

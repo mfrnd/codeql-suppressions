@@ -12,7 +12,7 @@ inputs:
     description: Open a thread for each suppression; with false, write the summary comment only
     default: "true"
   threads-for-removed:
-    description: Open a thread also for each suppression that is taken away, and list those too
+    description: Open a thread also for each suppression that is removed, and list those too
     default: "false"
   exclude:
     description: Paths to skip, separated by spaces or line breaks; `*` stands for any text
@@ -20,7 +20,7 @@ inputs:
 
 outputs:
   threads:
-    description: How many threads this run opened
+    description: The number of threads this run opened
     value: ${{ steps.review.outputs.threads }}
 
 runs:

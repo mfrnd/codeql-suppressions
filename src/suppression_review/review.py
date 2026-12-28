@@ -2,19 +2,19 @@
 
 The two versions of each changed C# and Python file are read whole, and their suppressions are
 compared. A suppression is the same in both when its rule, its comment and the code it covers read
-the same, wherever in the file it stands. So one that only moved within its file, or with it, gets
-no thread, and one with another reason, rule or line of code under it does. One that moved to
-another file is new there.
+the same, wherever in the file it stands. So a suppression that only moved within its file, or with
+it, gets no thread, and a suppression with another reason, rule or line of code under it does. A
+suppression that moved to another file is new there.
 
-When asked to, it does the same for every suppression that a pull request takes away and puts none
-in its place: not the same one elsewhere, nor one for the same line or with the same comment.
+When asked to, it does the same for every suppression that a pull request removes without a
+replacement: the same suppression elsewhere, or another for the same line or with the same comment.
 
 A thread is known by a mark at the end of its text, which holds the file, the rule and a hash of the
-comment and the code. A later run opens only the threads that are missing, and deletes its own ones
-whose suppression is gone.
+comment and the code. A later run opens only the threads that are missing, and deletes its own
+threads whose suppression is gone.
 
-The check that a run gives belongs to the head commit. So a run is red whenever that commit could
-pass by it unreviewed.
+The check that a run gives belongs to the head commit. So a run fails whenever that commit could
+pass unreviewed.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
 
 @dataclass(frozen=True)
 class Note:
-    """What needs a thread: a suppression, or a file whose suppressions cannot be read.
+    """The subject of a thread: a suppression, or a file whose suppressions cannot be read.
 
     `first` and `last` are the lines the thread shows, None for the whole file. They and `line` are
     those of the old version where the suppression is `removed`.
@@ -96,8 +96,8 @@ class Note:
 
 
 def _safe(text: str) -> str:
-    # A name may hold what would end the mark. Ordinary names stay as they are, so that marks
-    # written by earlier versions are recognized.
+    # A name may hold characters that would end the mark. Ordinary names stay as they are, so that
+    # marks written by earlier versions are recognized.
     return "".join(
         c if c.isprintable() and c not in "<>" else "".join(f"%{b:02X}" for b in _bytes(c))
         for c in text
@@ -109,7 +109,7 @@ def _bytes(text: str) -> bytes:
 
 
 def key_of(suppression: Suppression, kind: str = "added") -> str:
-    """Give what the mark of a suppression's thread holds."""
+    """Give the key that the mark of a suppression's thread holds."""
     text = f"{suppression.comment}\n{suppression.target}"
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
     return f"{kind}:{_safe(suppression.path)}:{_safe(suppression.rule)}:{digest}"
@@ -120,7 +120,7 @@ def added(
 ) -> list[Suppression]:
     """Give the suppressions of `head` that `base` does not have.
 
-    Where one more of several equal ones was added, `changed_lines` tells which it is.
+    Among several equal suppressions, `changed_lines` identifies the one that was added.
     """
 
     def same(s: Suppression) -> tuple[str, str, str]:
@@ -143,8 +143,8 @@ def added(
 def taken_away(gone: list[Suppression], new: list[Suppression]) -> list[Suppression]:
     """Give those of `gone` that none of `new` replaces. Each of `new` replaces only one.
 
-    The same one replaces it in any file, and in its own file one of the same rule for the same line
-    or with the same comment. One that CodeQL ignored is no loss.
+    A suppression is replaced by the same one in any file, and in its own file by one of the same
+    rule for the same line or with the same comment. The loss of an ignored one does not count.
     """
     left, spare = [s for s in gone if s.covers], list(new)
     for alike in (
@@ -169,10 +169,10 @@ def find(
 ) -> list[Note]:
     """Give a note for each suppression that the commit `head` has and `base` does not.
 
-    `with_removed` adds one for each that `base` has and `head` has nothing for.
+    `with_removed` adds a note for each suppression of `base` that `head` does not replace.
 
-    What changed is told by the two trees, which have no limit; GitHub's list of files, which ends
-    at 3,000, is needed only for the old name of each `renamed` file.
+    The changed files come from the two trees, which have no limit; GitHub's list of files, which
+    ends at 3,000, is needed only for the old name of each `renamed` file.
     """
     old, new = objects.files(base), objects.files(head)
 
@@ -225,7 +225,7 @@ def find(
 
 
 def _unreadable(path: str, blob: str, why: str) -> Note:
-    title = "**What this file suppresses cannot be read**"
+    title = "**The suppressions of this file cannot be read**"
     return Note(path, 1, f"unread:{_safe(path)}:{blob[:12]}", title, why)
 
 
@@ -261,7 +261,7 @@ class _Threads:
     answered: set[int]
 
     def missing(self, notes: list[Note]) -> list[Note]:
-        """Give the notes without a thread; equal ones are counted, and told apart by the line."""
+        """Give the notes without a thread; equal notes are counted, and matched by the line."""
         groups: dict[str, list[Note]] = {}
         for note in notes:
             groups.setdefault(note.key, []).append(note)
@@ -281,7 +281,7 @@ def _mark(comment: dict[str, Any]) -> str | None:
 
 
 def _lines(thread: dict[str, Any]) -> range:
-    # GitHub gives no line for a thread whose code a later push changed, but where it was.
+    # GitHub gives no line for a thread whose code a later push changed, but its original line.
     last = thread.get("line") or thread.get("original_line") or 0
     first = thread.get("start_line") or thread.get("original_start_line") or last
     return range(min(first, last), last + 1)
@@ -300,8 +300,8 @@ def _pending(github: GitHub, number: int) -> list[dict[str, Any]]:
 def open_threads(github: GitHub, pull: dict[str, Any], commit: str, notes: list[Note]) -> None:
     """Open a thread for each note, all in one review.
 
-    One review is one notification. It is filled while it is pending, since GitHub refuses one that
-    arrives with more than 80 comments, and nobody sees it before it is whole.
+    One review is one notification. It is filled while it is pending, since GitHub refuses a review
+    that arrives with more than 80 comments, and nobody sees it before it is whole.
     """
     pending = partial(_pending, github, pull["number"])
     reviews = f"/pulls/{pull['number']}/reviews"
@@ -357,9 +357,9 @@ def open_threads(github: GitHub, pull: dict[str, Any], commit: str, notes: list[
 
 
 def delete_gone(github: GitHub, number: int, threads: _Threads, notes: list[Note]) -> int:
-    """Delete the review's threads whose suppression is gone, and say how many.
+    """Delete the review's threads whose suppression is gone, and give their number.
 
-    A merge would wait for them for nothing. One that somebody answered in or resolved stays.
+    A merge would wait for them for nothing. A thread that somebody answered in or resolved stays.
     """
     keys = {n.key for n in notes}
     gone = [c["id"] for k, c in threads.marked if k not in keys and c["id"] not in threads.answered]
@@ -392,7 +392,7 @@ def _resolved(github: GitHub, number: int) -> set[int]:
 
 
 def summary(notes: list[Note], nowhere: list[Note]) -> str:
-    """Write the comment that lists what the pull request suppresses, and what no longer."""
+    """Write the comment that lists the suppressions the pull request adds and removes."""
     new, removed = [n for n in notes if not n.removed], [n for n in notes if n.removed]
     parts = [f"### CodeQL suppressions that this pull request adds: {len(new)}\n"]
     if nowhere:
@@ -404,7 +404,7 @@ def summary(notes: list[Note], nowhere: list[Note]) -> str:
         if group is removed and removed:
             parts.append(f"\n### CodeQL suppressions that it removes: {len(removed)}\n")
         if group:
-            parts += ["| Where | What | Reason |", "| --- | --- | --- |"]
+            parts += ["| Place | Suppression | Reason |", "| --- | --- | --- |"]
         for index, note in enumerate(group):
             missing = " **no thread**" if note in nowhere else ""
             where = code(f"{note.path}:{note.line}")
@@ -419,7 +419,7 @@ def summary(notes: list[Note], nowhere: list[Note]) -> str:
 
 
 def write_summary(github: GitHub, number: int, text: str, new: bool) -> None:
-    """Bring the summary comment up to date, or write it when there is none and `new` says so."""
+    """Bring the summary comment up to date, or write it when there is none and `new` is set."""
     comments = f"/issues/{number}/comments"
 
     def existing() -> list[int]:
@@ -442,7 +442,10 @@ def review(
     comment_when_empty: bool,
     exclude: Sequence[str],
 ) -> tuple[bool, int]:
-    """Review the pull request of `event`; say whether all is told, and how many threads opened."""
+    """Review the pull request of `event`.
+
+    Gives whether every added suppression was shown, and the number of threads opened.
+    """
     number, head = event["pull_request"]["number"], event["pull_request"]["head"]["sha"]
     listed = github.pages(f"/pulls/{number}/files")
     renamed = {f["filename"]: f["previous_filename"] for f in listed if f["status"] == "renamed"}
@@ -479,7 +482,7 @@ def review(
         there = _threads(github, number)
         if missing := there.missing(notes):
             open_threads(github, pull, head, missing)
-            # What GitHub has now, whatever it answered.
+            # The threads GitHub has now, whatever it answered.
             nowhere = _threads(github, number).missing(notes)
         deleted = delete_gone(github, number, there, notes)
         log(f"{deleted} threads deleted, since their suppressions are gone.")

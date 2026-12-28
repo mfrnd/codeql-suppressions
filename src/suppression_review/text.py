@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-# What could end a code span, start HTML or a mark of the review, notify a person or end a cell of
-# a table, each replaced by a character that looks like it.
+# The characters that could end a code span, start HTML or a mark of the review, notify a person or
+# end a cell of a table, each with a harmless character that looks like it.
 _HARMLESS = str.maketrans({"`": "'", "<": "\u2039", "@": "\uff20", "|": "\u00a6"})
 
 
@@ -16,7 +16,7 @@ def code(text: str, limit: int = 300) -> str:
 
 
 def log(text: str) -> None:
-    """Print one line that the runner takes for no workflow command, whatever it holds."""
+    """Print one line that the runner never takes for a workflow command."""
     print("- " + " ".join(text.split()).replace("##[", "# #["))
 
 
