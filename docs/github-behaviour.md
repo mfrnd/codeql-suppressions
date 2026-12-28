@@ -7,6 +7,8 @@ seen:
   made for it, with `github/codeql-action` 4.39.1 and CodeQL 2.27.3. The full record is in
   KeePassGate's branch `spikes/codeql-suppressions`, in `RESULTS.md`.
 - **trial**: measured on 26 December 2026 in the same repository, with both actions of this one.
+- **rerun**: measured on 28 December 2026 in the same repository. An older CodeQL run on `main` was
+  run again after the newer one, and small results for the two commits were uploaded in both orders.
 - **KeePassGate**: seen in that repository's own runs or threads.
 - **docs**: GitHub's documentation or public GraphQL schema, read and not tried.
 
@@ -52,12 +54,21 @@ Not measured: a comment on the whole of a deleted file.
 | To dismiss an alert that is dismissed is refused with 400, "Alert is already dismissed." | KeePassGate | Opens it first, to give it another reason, and reads the alert before a second try |
 | A dismissal comment of more than 280 characters is refused with 422 | probe | Cuts it |
 | `GET /commits/<ref>` takes a full ref with its slashes encoded, gives the commit of an annotated tag, and answers 422 for a ref that does not exist | this repository, grocy-mcp-ng | Asks it whether a run was overtaken |
+| Of several uploads for a branch in one category, the last one counts, also when it is for an older commit. A finding that only the newer commit has then reads `fixed`, one that only the older has is open, and the newest instance of each alert that both have names the older commit. A dismissed alert stays dismissed | rerun | Opens no alert again in a run whose commit is not the newest of its branch |
+| Findings with the same rule, place and fingerprint are one alert, also when their uploads have different categories | rerun | Takes an alert for the language whose category its newest instance has |
 
-Not measured: whether the newest instance of an alert is that of the newest commit or of the last
-upload, when a run for an older commit uploads last. If it is that of the newest commit, the alerts
-end right. If it is that of the last upload, some can be wrong until the next run: the newest run
-opens the dismissed ones when an older run uploaded just before it judges, unless that one judges
-after it; and the older run dismisses again what only its own commit suppresses.
+So when a run for an older commit uploads after the newest run did, some alerts are wrong until the
+next run. Two of these cases come from `judge`, and are rare enough to be left:
+
+- The older run uploads before the newest one reads the alerts, which then name the older commit.
+  The newest run opens those that `judge` had dismissed, and dismisses none. If the older run judges
+  after that, it dismisses again what its own commit suppresses, with the reason given there.
+- The older run dismisses what only its own commit suppresses.
+
+Not to open an alert whose place is still suppressed would help in the first case, but leave another
+alert wrong: an edit to a flagged line makes a new alert, and the old one at the same place would
+stay dismissed as long as the suppressed finding is on that line. To ask whose upload was the last,
+after the alerts are read and before one is opened, would avoid the wrong opening without that.
 
 ## Which comments CodeQL takes for a suppression
 
