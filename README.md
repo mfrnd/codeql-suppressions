@@ -83,7 +83,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: mfrnd/suppression-review/review@<commit> # v0.1.1
+      - uses: mfrnd/suppression-review/review@<commit> # v0.2.0
         # Optional: also a thread for each suppression that the pull request takes away.
         # with:
         #   threads-for-removed: "true"
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mfrnd/suppression-review/judge@<commit> # v0.1.1
+      - uses: mfrnd/suppression-review/judge@<commit> # v0.2.0
         with:
           analysis: ${{ needs.analyze.result }}
 ```
@@ -294,7 +294,7 @@ not say is in
 ## Origin
 
 The code comes from the tools of [KeePassGate](https://github.com/mfrnd/KeePassGate), at commit
-`39de3b953`, of which [grocy-mcp-ng](https://github.com/mfrnd/grocy-mcp-ng) has a copy. It was made
+`39de3b953`, of which [grocy-mcp-ng](https://github.com/mfrnd/grocy-mcp-ng) had a copy. It was made
 smaller here so that both can share it. Threads and comments that those tools wrote are recognized.
 
 CodeQL is a trademark of GitHub, Inc. This project is not affiliated with GitHub, nor
