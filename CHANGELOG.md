@@ -25,8 +25,9 @@ begins with 0, a minor version may change inputs or behaviour.
   branch may not have been compiled.
 - A reason that is reworded in the code reaches its alert in the Security tab, which kept the old
   one.
-- `judge` no longer fails when GitHub dismisses an alert but answers with an error. It sent the
-  change again, which GitHub refuses, and now reads the alert first.
+- `judge` no longer fails when GitHub dismisses an alert but answers with an error, or when another
+  run has just dismissed it. GitHub refuses to dismiss an alert twice, so `judge` now reads the
+  alert before it tries again or gives up.
 - Of two runs of `judge` on a branch, the one for the older commit no longer opens alerts again. It
   could open what the newer one had dismissed.
 

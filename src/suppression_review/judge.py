@@ -116,10 +116,10 @@ def prepare(analyzed: Path, upload: Path, pull_request: bool) -> None:
     files = _files(analyzed)
     upload.mkdir(parents=True)
     for file in files:
+        sarif = _runs(file)
         if not pull_request:
             shutil.copyfile(file, upload / file.name)
             continue
-        sarif = _runs(file)
         for run in sarif["runs"]:
             run["results"] = [r for r in run["results"] if not _suppressed(r)]
         (upload / file.name).write_text(json.dumps(sarif), encoding="utf-8")
@@ -150,7 +150,12 @@ def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
         dismissed = github.request("GET", address)["state"] == "dismissed"
         return bool(dismissed == (change["state"] == "dismissed"))
 
-    github.request("PATCH", address, change, done)
+    try:
+        github.request("PATCH", address, change, done)
+    except RefusedError:
+        # Another run may have made the change since the alerts were listed, or the last try did.
+        if not done():
+            raise
 
 
 def is_newest(github: GitHub, ref: str, commit: str) -> bool:
