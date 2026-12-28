@@ -239,13 +239,17 @@ def test_an_analysis_that_wrote_nothing_or_one_name_twice_is_refused(judge: Judg
         judge.prepare()
 
 
+@pytest.mark.parametrize("event", ["pull_request", "push"])
 @pytest.mark.parametrize("mode", ["diff-informed", "overlay", "diff-informed,overlay"])
-def test_an_analysis_of_less_than_the_whole_code_is_refused(judge: Judge, mode: str) -> None:
+def test_an_analysis_of_less_than_the_whole_code_is_refused(
+    judge: Judge, mode: str, event: str
+) -> None:
     judge.write(CODE, _result(2, suppressed=True))
     (file,) = judge.analyzed.rglob("*.sarif")
     sarif = json.loads(file.read_text())
     sarif["runs"][0]["properties"] = {"incrementalMode": mode}
     file.write_text(json.dumps(sarif))
+    judge.patch.setenv("GITHUB_EVENT_NAME", event)
     for step in (judge.prepare, judge.verdict):
         with pytest.raises(SystemExit, match="CODEQL_ACTION_DIFF_INFORMED_QUERIES"):
             step()

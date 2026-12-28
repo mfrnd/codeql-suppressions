@@ -116,10 +116,10 @@ def prepare(analyzed: Path, upload: Path, pull_request: bool) -> None:
     files = _files(analyzed)
     upload.mkdir(parents=True)
     for file in files:
+        sarif = _runs(file)
         if not pull_request:
             shutil.copyfile(file, upload / file.name)
             continue
-        sarif = _runs(file)
         for run in sarif["runs"]:
             run["results"] = [r for r in run["results"] if not _suppressed(r)]
         (upload / file.name).write_text(json.dumps(sarif), encoding="utf-8")
