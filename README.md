@@ -192,7 +192,7 @@ packs:
 | --- | --- | --- |
 | `analysis` | required | The result of the job that analyzes. Anything but `success` fails |
 | `fail-on-findings` | `true` | With `false`, findings that nothing suppresses are only shown |
-| `fail-on-unused` | `true` | With `false`, suppressions that suppress nothing are only shown |
+| `fail-on-unused` | `true` | With `false`, suppressions that suppress nothing are only shown. One inside a C# `#if` never fails, as CodeQL finds nothing in a branch that is not compiled |
 | `exclude` | empty | Paths whose suppressions are neither checked nor known, as for `review` |
 
 Outputs: `findings` and `suppressed`, two numbers.
@@ -249,9 +249,22 @@ place where `lint` refuses it, such as after code, the whole file has to read th
   comment. Each added suppression takes the place of one only. A removal that GitHub takes no thread
   for is marked in the comment and does not fail the check.
 - A file whose suppressions cannot be read gets a thread of its own: one that is not UTF-8, is a
-  symbolic link or a submodule, or does not parse although it holds what looks like a suppression.
+  symbolic link or a submodule, or holds what looks like a suppression but does not parse, or not
+  for certain as the compiler reads it. See [C# that cannot be read](#c-that-cannot-be-read).
 - Only the first line of code under the comment is compared. A change further down in the same
   statement gets no thread.
+
+## C# that cannot be read
+
+The grammar does not know all of C#. `lint` and both actions refuse a file with one of these if it
+may hold a suppression, so that none goes unseen:
+
+- An `#if` around less than a whole declaration or statement, such as an enum member, a `case`, an
+  argument or a modifier. Move the `#if` around the whole of it.
+- `$""`, for which `""` does the same, and `allows ref struct`.
+- Text that the grammar may read on over the end of its line: a directive that ends in `/` or `\`,
+  as `#region src/` does, or has a `/*`, and a string or comment that a branch of an `#if` leaves
+  open.
 
 ## Pull requests from forks
 

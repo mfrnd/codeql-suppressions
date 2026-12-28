@@ -84,7 +84,7 @@ class Suppression:
     `covers` is empty where CodeQL ignores the marker, as far as this module can tell. `target` is
     the code on the covered lines. Where there are none it is the whole file, since that decides
     whether CodeQL ignores the marker: who accepted an ignored one has not accepted it anywhere
-    else.
+    else. `conditional` is one in a branch of an `#if`, which a build may leave out.
     """
 
     path: str
@@ -94,6 +94,7 @@ class Suppression:
     comment: str
     target: str
     reason: str
+    conditional: bool
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,7 @@ class _Comment:
     opening: str
     text: str
     alone: bool
+    conditional: bool
 
 
 def language_of(path: str) -> str | None:
@@ -154,6 +156,7 @@ def read(path: str, data: bytes) -> tuple[list[Suppression], list[Problem]]:
                     comment.text.strip(),
                     target,
                     reason,
+                    comment.conditional,
                 )
             )
         problems += [Problem(path, comment.line, p) for p in _problems(comment, comments, lines)]
@@ -188,7 +191,8 @@ def _comments(text: str, lines: list[str], language: str) -> list[_Comment]:
         body = raw[len(opening) :]
         if opening == "/*":
             body = body.removesuffix("*/")
-        found.append(_Comment(row + 1, row + raw.count("\n") + 1, opening, body, alone))
+        end = row + raw.count("\n") + 1
+        found.append(_Comment(row + 1, end, opening, body, alone, _in_branch(node)))
     return sorted(found, key=lambda c: c.line)
 
 

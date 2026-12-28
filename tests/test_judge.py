@@ -130,6 +130,24 @@ def test_the_check_fails_and_shows_the_line(
     assert judge.verdict(unused="false") == (options != "unused")
 
 
+@pytest.mark.parametrize("branches", [("int a;", "int b;"), ("[X]", "[Y]")])
+@pytest.mark.parametrize(("compiled", "other"), [(5, 7), (8, 4)], ids=["#if", "#else"])
+def test_a_suppression_in_a_branch_that_was_not_compiled_passes(
+    judge: Judge,
+    capsys: pytest.CaptureFixture[str],
+    branches: tuple[str, str],
+    compiled: int,
+    other: int,
+) -> None:
+    marker = "// codeql[cs/x] the reason"
+    lines = ["class C", "{", "#if NET", marker, branches[0], "#else", marker, branches[1]]
+    (judge.root / "a.cs").write_text("\n".join([*lines, "#endif", "void M() { }", "}", ""]))
+    judge.write("", _result(compiled, True, rule="cs/x", path="a.cs"), language="csharp")
+    subprocess.run(["git", "add", "a.cs"], cwd=judge.root, check=True)
+    assert judge.verdict() == 0
+    assert f"::notice file=a.cs,line={other}::CodeQL has no" in capsys.readouterr().out
+
+
 def test_a_finding_suppressed_in_an_excluded_path_fails_the_check(
     judge: Judge, capsys: pytest.CaptureFixture[str]
 ) -> None:
