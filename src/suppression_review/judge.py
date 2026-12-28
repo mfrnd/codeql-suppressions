@@ -150,7 +150,12 @@ def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
         dismissed = github.request("GET", address)["state"] == "dismissed"
         return bool(dismissed == (change["state"] == "dismissed"))
 
-    github.request("PATCH", address, change, done)
+    try:
+        github.request("PATCH", address, change, done)
+    except RefusedError:
+        # Another run may have made the change since the alerts were listed, or the last try did.
+        if not done():
+            raise
 
 
 def is_newest(github: GitHub, ref: str, commit: str) -> bool:

@@ -310,6 +310,28 @@ def test_a_change_to_an_alert_that_got_no_clear_answer_is_made_once(
     assert len(state.writes()) == (2 if lands else 4)
 
 
+@pytest.mark.parametrize(
+    ("answers", "status"),
+    [
+        ([(400, True)], 0),
+        ([(502, False), (502, False), (502, False), (502, True)], 0),
+        ([(403, False)], 1),
+    ],
+    ids=["another run was first", "the last try landed", "refused"],
+)
+def test_a_refusal_counts_only_when_the_alert_is_not_as_wanted(
+    judge: Judge, state: StandIn, answers: list[tuple[int, bool]], status: int
+) -> None:
+    state.alerts = [_alert(1, 2, "open")]
+    state.failures = [
+        Failure("PATCH /code-scanning/alerts/1", s, lands=done) for s, done in answers
+    ]
+    judge.write(CODE, _result(2, suppressed=True))
+    judge.patch.setenv("GITHUB_EVENT_NAME", "push")
+    assert judge.verdict() == status
+    assert (state.alerts[0]["state"] == "dismissed") == (status == 0)
+
+
 def test_an_alert_that_is_fixed_once_opened_is_opened_once(judge: Judge, state: StandIn) -> None:
     gone = _alert(1, 2, "dismissed", "Suppressed in code: x")
     state.alerts = [{**gone, "fixed_at": "2026-12-26T02:49:24Z"}]
