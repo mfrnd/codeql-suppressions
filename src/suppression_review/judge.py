@@ -141,6 +141,18 @@ def upload_error(github: GitHub, sarif: str) -> str:
     return "; ".join(a["error"] for a in analyses if a["error"])
 
 
+def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
+    # GitHub refuses to dismiss an alert twice, so it is read before a second try. One whose finding
+    # is gone reads `fixed` once it is opened, so only `dismissed` tells.
+    address = f"/code-scanning/alerts/{number}"
+
+    def done() -> bool:
+        dismissed = github.request("GET", address)["state"] == "dismissed"
+        return bool(dismissed == (change["state"] == "dismissed"))
+
+    github.request("PATCH", address, change, done)
+
+
 def keep_dismissed(
     github: GitHub, log: Log, suppressions: list[Suppression], ref: str, commit: str
 ) -> tuple[int, int]:
@@ -165,7 +177,6 @@ def keep_dismissed(
             reason = reasons.get(place, reasons.get((path, line, "*")))
             shown = place in suppressed and reason is not None
             holds = shown and latest["commit_sha"] == commit
-            address = f"/code-scanning/alerts/{alert['number']}"
             # Stripped after the cut, to compare equal should GitHub trim it.
             comment = (_DISMISSED + (reason or "no reason given"))[:_DISMISSED_LIMIT].strip()
             if state == "dismissed":
@@ -173,11 +184,11 @@ def keep_dismissed(
                 if not given.startswith(_DISMISSED) or (holds and given == comment):
                     continue
                 # Also before a new reason: GitHub refuses to dismiss what is dismissed.
-                github.request("PATCH", address, {"state": "open"})
+                _change_alert(github, alert["number"], {"state": "open"})
                 counts[1] += not holds
             if holds:
                 change = {"state": "dismissed", "dismissed_reason": "won't fix"}
-                github.request("PATCH", address, {**change, "dismissed_comment": comment})
+                _change_alert(github, alert["number"], {**change, "dismissed_comment": comment})
                 counts[0] += 1
     return counts[0], counts[1]
 
