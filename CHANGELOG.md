@@ -3,6 +3,18 @@
 The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version
 begins with 0, a minor version may change inputs or behaviour.
 
+## [Unreleased]
+
+### Fixed
+
+- A suppression in the `#elif` or `#else` of a C# `#if` is no longer passed over in silence, as the
+  version 0.25 of the C# grammar takes them for plain text. The grammar is now 0.24. It cannot
+  parse an `#if` that cuts a declaration or a statement in two, `$""`, or `allows ref struct`: a
+  file with one of these that seems to hold a suppression is reported as unreadable.
+- A C# file that seems to hold a suppression is reported as unreadable too when the grammar may read
+  a text on over the line where it ends for the compiler, such as the name in `#region src/`. A
+  suppression below would be missed.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed
