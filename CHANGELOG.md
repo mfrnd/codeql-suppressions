@@ -12,6 +12,11 @@ begins with 0, a minor version may change inputs or behavior.
 - The documentation, the help, the messages and the texts that the review posts follow the rules for
   wording, such as American spelling
 
+### Fixed
+
+- An edit of a merged pull request no longer opens threads or writes a comment there. The check
+  still fails if an open pull request has the same head commit
+
 ## [0.2.0] - 2026-12-28
 
 ### Changed

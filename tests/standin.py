@@ -36,6 +36,7 @@ class StandIn:
 
     def __init__(self) -> None:
         self.head = "h" * 40
+        self.state, self.merged = "open", False
         self.base = "b" * 40
         self.merge_base = "b" * 40
         # The commit of the default branch, and None for a branch that is gone.
@@ -114,10 +115,11 @@ class StandIn:
         number = int(last) if last.isdigit() else 0
         match method, re.sub(r"/\d{2,}", "/N", path):
             case "GET", "/pulls":
-                own = {"number": 7, "state": "open", "head": {"sha": self.head}}
-                return 200, [own, *self.others]
+                own = {"number": 7, "state": self.state, "head": {"sha": self.head}}
+                return 200, [p for p in (own, *self.others) if p["state"] == "open"]
             case "GET", "/pulls/7":
                 pull = {"number": 7, "node_id": "PULL", "head": {"sha": self.head}}
+                pull |= {"state": self.state, "merged": self.merged}
                 return 200, {**pull, "base": {"sha": self.base}}
             case "GET", "/pulls/7/files":
                 return 200, self.files[:3000]

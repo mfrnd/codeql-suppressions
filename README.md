@@ -77,7 +77,8 @@ permissions: {}
 jobs:
   review:
     name: suppressions reviewed
-    # No `if:` here: a skipped check counts as passed, for every pull request with its commit.
+    # No `if:` here: a skipped check counts as passed, for every pull request with its commit. The
+    # action itself writes nothing to a merged pull request.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -252,6 +253,7 @@ place where `lint` refuses it, such as after code, the whole file has to read th
 - A file whose suppressions cannot be read gets a thread of its own. Such a file is not UTF-8, is a
   symbolic link or a submodule, or holds a text that looks like a suppression but does not parse, or
   not for certain as the compiler reads it. See [C# that cannot be read](#c-that-cannot-be-read).
+- A merged pull request gets none, also when its title or text is edited.
 - Only the first line of code under the comment is compared. A change further down in the same
   statement gets no thread.
 
@@ -272,8 +274,9 @@ it may hold a suppression, so that none goes unseen. Known causes:
 
 - **They get the same review.** It runs from the default branch, so no pull request can change it.
 - **They can cancel it, but not pass that way.** A workflow in the pull request may use the review's
-  concurrency group. The canceled check then holds the merge. As a check belongs to a commit and not
-  to a pull request, the review fails while two open pull requests have the same head commit.
+  concurrency group. The canceled or missing check then holds the merge, unless an earlier review
+  passed the same commit. As a check belongs to a commit and not to a pull request, the review fails
+  while two open pull requests have the same head commit.
 - **They cannot run code in it.** Their files are fetched as Git objects and read as text. Nothing
   is checked out, and no hook, filter, attribute or submodule of theirs has an effect.
 - **The author of a pull request may resolve its threads.** On a pull request from a fork, a

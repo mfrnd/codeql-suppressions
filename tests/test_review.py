@@ -617,6 +617,25 @@ def test_a_commit_that_two_open_pull_requests_share_does_not_pass(
     assert "Pull request 249 has the same head commit" in capsys.readouterr().out
 
 
+def test_a_merged_pull_request_gets_nothing_and_passes_unless_an_open_one_has_its_commit(
+    pull: Pull, state: StandIn
+) -> None:
+    pull.push({"a.py": ONE})
+    state.state, state.merged = "closed", True
+    assert pull.review(empty="true") == (0, "threads=0\n")
+    state.others = [{"number": 8, "state": "open", "head": {"sha": state.head}}]
+    assert pull.review()[0] == 1
+    assert state.writes() == []
+
+
+def test_a_closed_pull_request_is_reviewed_since_it_can_be_reopened(
+    pull: Pull, state: StandIn
+) -> None:
+    pull.push({"a.py": ONE})
+    state.state = "closed"
+    assert pull.review() == (0, "threads=1\n")
+
+
 def test_a_suppression_the_target_branch_lost_since_is_not_new(pull: Pull, state: StandIn) -> None:
     state.merge_base = pull.repository.commit("refs/heads/fork", {"a.py": ONE})
     pull.push({"a.py": ONE + "y = 2\n"})
