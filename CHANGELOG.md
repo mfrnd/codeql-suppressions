@@ -26,6 +26,8 @@ begins with 0, a minor version may change inputs or behaviour.
   one.
 - `judge` no longer fails when GitHub dismisses an alert but answers with an error. It sent the
   change again, which GitHub refuses, and now reads the alert first.
+- Of two runs of `judge` on a branch, the one for the older commit no longer opens alerts again. It
+  could open what the newer one had dismissed.
 
 ## [0.1.1] - 2026-12-27
 

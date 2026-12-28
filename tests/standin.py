@@ -38,6 +38,8 @@ class StandIn:
         self.head = "h" * 40
         self.base = "b" * 40
         self.merge_base = "b" * 40
+        # The commit of the default branch, and None for a branch that is gone.
+        self.main: str | None = "c" * 40
         self.files: list[dict[str, Any]] = []
         # The lines on which a thread is taken, by file; every line of a file not named here.
         self.shown: dict[str, set[int]] = {}
@@ -162,6 +164,10 @@ class StandIn:
                 return 200, self.analyses
             case "GET", path if path.startswith("/code-scanning/sarifs/"):
                 return 200, self.sarif
+            case "GET", "/commits/refs%2Fheads%2Fmain":
+                if self.main is None:
+                    return 422, {"message": "No commit found for SHA: refs/heads/main"}
+                return 200, {"sha": self.main}
             case "GET", path if path.startswith("/compare/"):
                 return 200, {"merge_base_commit": {"sha": self.merge_base}}
         return 404, {"message": f"Not Found: {method} {path}"}

@@ -51,6 +51,13 @@ Not measured: a comment on the whole of a deleted file.
 | An edit to the flagged line or one after it makes a new alert. One above it does not | probe | Dismisses again on every run |
 | To dismiss an alert that is dismissed is refused with 400, "Alert is already dismissed." | KeePassGate | Opens it first, to give it another reason, and reads the alert before a second try |
 | A dismissal comment of more than 280 characters is refused with 422 | probe | Cuts it |
+| `GET /commits/<ref>` takes a full ref with its slashes encoded, gives the commit of an annotated tag, and answers 422 for a ref that does not exist | this repository, grocy-mcp-ng | Asks it whether a run was overtaken |
+
+Not measured: whether the newest instance of an alert is that of the newest commit or of the last
+upload, when a run for an older commit uploads last. If it is that of the newest commit, the alerts
+end right. If it is that of the last upload, some can be wrong until the next run: the newest run
+opens the dismissed ones when an older run uploaded just before it judges, unless that one judges
+after it; and the older run dismisses again what only its own commit suppresses.
 
 ## Which comments CodeQL takes for a suppression
 

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from .github import GitHub
+from .github import GitHub, RefusedError
 from .reader import Problem, Suppression, language_of
 from .text import annotate, code
 
@@ -153,8 +153,25 @@ def _change_alert(github: GitHub, number: int, change: dict[str, str]) -> None:
     github.request("PATCH", address, change, done)
 
 
+def is_newest(github: GitHub, ref: str, commit: str) -> bool:
+    """Say whether `ref` is still at `commit`; it is not when it was deleted meanwhile."""
+    try:
+        newest = github.request("GET", f"/commits/{quote(ref, safe='')}")
+    except RefusedError as refusal:
+        if refusal.status != 422:
+            raise
+        return False
+    return bool(newest["sha"] == commit)
+
+
 def keep_dismissed(
-    github: GitHub, log: Log, suppressions: list[Suppression], ref: str, commit: str
+    github: GitHub,
+    log: Log,
+    suppressions: list[Suppression],
+    ref: str,
+    commit: str,
+    *,
+    newest: bool,
 ) -> tuple[int, int]:
     """Make the dismissed alerts of one language those that the code suppresses.
 
@@ -162,11 +179,15 @@ def keep_dismissed(
     the code no longer suppresses it, and GitHub then closes it as fixed if it is. One whose reason
     was reworded in the code is dismissed anew. What a person dismissed is left alone, and an alert
     stays open whose suppression nobody was shown.
+
+    Without `newest`, a newer commit overtook this run, and what its run dismissed would look here
+    as if it were no longer suppressed. So nothing is opened then. What this commit suppresses is
+    still dismissed, since the newer one may get no run.
     """
     suppressed = {f.place for f in log.findings if f.suppressed}
     reasons = {(s.path, line, s.rule): s.reason for s in suppressions for line in s.covers}
     counts = [0, 0]
-    for state in ("open", "dismissed"):
+    for state in ("open", "dismissed") if newest else ("open",):
         query = f"ref={quote(ref, safe='')}&state={state}&tool_name=CodeQL"
         for alert in github.pages(f"/code-scanning/alerts?{query}"):
             latest = alert["most_recent_instance"]
